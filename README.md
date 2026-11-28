@@ -8,8 +8,8 @@ Taleeq is a bilingual web app for rehearsing job interviews and presentations. I
 
 | Practice mode | What you can do |
 | --- | --- |
-| Job interview | Choose a personal or technical interview, enter a job title and optional job description, attach a PDF or DOCX CV, and select one to three interviewers. Practice with AI-generated questions, spoken prompts, and feedback on your answers when the providers are configured. |
-| Presentation | Rehearse with a small or large virtual audience, attach a PDF or PPTX, and practice answering audience questions. Review feedback based on your transcript or answers when AI is configured. |
+| Job interview | Choose the interview option, enter a job title and optional job description and attach a PDF or DOCX CV. Practice with AI-generated questions, spoken prompts, and AI feedback on your answers when the providers are configured. |
+| Presentation | Rehearse with a small or large virtual audience, attach a PDF or PPTX, and practice answering audience questions. Review feedback based on your transcript or answers using AI. |
 
 Practice sessions include a timer and browser microphone and camera controls. Speech recognition depends on browser support and may send audio to the browser's speech service. Signed-in users can review their five most recent completed sessions, interview score progress, saved reports, and available recordings.
 
