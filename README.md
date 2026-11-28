@@ -13,6 +13,31 @@ Taleeq is a bilingual web app for rehearsing job interviews and presentations. I
 
 Practice sessions include a timer and browser microphone and camera controls. Speech recognition depends on browser support and may send audio to the browser's speech service. Signed-in users can review their five most recent completed sessions, interview score progress, saved reports, and available recordings.
 
+## Technologies
+
+| Technology | How Taleeq uses it |
+| --- | --- |
+| Next.js App Router, React, and TypeScript | Next.js defines the login and dashboard routes and builds the static frontend. React manages account state and interactive practice sessions. The interview progress chart uses React, CSS, and inline SVG. |
+| Tailwind CSS 4 and PostCSS | Tailwind provides utility classes and theme tokens. The PostCSS plugin builds the stylesheet. |
+| shadcn/ui, Base UI, and class utilities | The shared UI uses shadcn styles and a Base UI button primitive. Class Variance Authority defines button variants, while `clsx` and `tailwind-merge` combine utility classes. |
+| Lucide and Fontsource | Lucide supplies interface icons. Fontsource bundles Aref Ruqaa and IBM Plex Sans Arabic with the app. |
+| Web Speech API | `SpeechRecognition` turns microphone input into a live transcript in supported browsers. `speechSynthesis` provides a fallback voice for interviewer and audience questions. |
+| MediaDevices, Web Audio API, and MediaRecorder | MediaDevices opens the camera and microphone and captures the selected browser tab when recording. Web Audio analyzes voice pitch, plays room ambience, and mixes microphone and tab audio. MediaRecorder encodes recordings as WebM or MP4, depending on browser support. The practice room also uses the Fullscreen API. |
+| MediaPipe Tasks Vision and WebAssembly | Face Landmarker and Pose Landmarker analyze sampled webcam frames in the browser for feedback on framing, head movement, and body movement. The WASM runtime loads from jsDelivr, and the model files load from Google Cloud Storage. |
+| PDF.js, JSZip, and DOMParser | PDF.js extracts text from PDFs with a worker loaded from jsDelivr. JSZip opens DOCX and PPTX archives, and DOMParser reads the text from their Office Open XML files. |
+| Python, FastAPI, Pydantic, and Uvicorn | FastAPI exposes the session, AI, and speech endpoints. Pydantic validates requests and structured AI responses. Uvicorn runs the API. |
+| Groq and Google Gemini | The API uses Groq's Python SDK for interview questions, interview scoring and feedback, and presentation questions and reviews. The default Groq models are GPT-OSS 20B for interview questions and presentation tasks and GPT-OSS 120B for interview feedback. The interview routes can use Gemini through Google's REST API when Groq is unavailable and Gemini is configured. |
+| ElevenLabs | The API sends interviewer prompt text to ElevenLabs and returns MP3 audio to the browser. The audience also has prerecorded prompts bundled with the frontend. |
+| Supabase Auth, PostgreSQL, and Storage | Supabase Auth handles email/password sign-in. FastAPI uses Supabase's PostgREST data API to manage practice sessions under the user's access token. PostgreSQL row-level security enforces ownership, and Supabase Storage holds recordings in a private bucket with signed playback URLs. |
+| GitHub Actions, GitHub Pages, and Render | Actions builds and type-checks the Next.js static export. GitHub Pages hosts the frontend, and the workflow points to the FastAPI service hosted on Render. |
+| Vercel Web Analytics | The root layout includes the analytics component in production builds when the Pages base-path setting is absent. |
+
+### Where practice data goes
+
+- **In the browser** — Taleeq extracts attachment text, samples camera landmarks and voice pitch, and applies TypeScript rules for transcript feedback and slide coverage. The browser keeps the language preference in local storage and the signed-in account in session storage.
+- **Through FastAPI** — When a practice feature requests AI, the relevant transcript, interview context, or extracted document text goes to FastAPI and the configured model provider. The browser can still provide rule-based follow-up questions and feedback. Interviewer speech requests send prompt text to ElevenLabs through FastAPI.
+- **In Supabase** — FastAPI saves session history, reports, and interview scores. When a user saves a recording, the browser uploads it directly to the private Supabase Storage bucket and requests a signed URL for playback.
+
 ## Development
 
 Use Node.js 24 with Corepack, and Python 3.12 for the backend. Run these commands from the repository root.
