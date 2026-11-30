@@ -18,6 +18,7 @@ export function PresentationVoiceMonitor({ samples }: { samples: VoiceSamples })
           sourceStream.getTracks().forEach((track) => track.stop())
           return
         }
+        samples.segment = (samples.segment ?? 0) + 1
         samples.lastFrameAt = undefined
         samples.heardSpeech = false
         samples.pendingSilenceMs = 0
@@ -89,6 +90,7 @@ export function PresentationFeedback({ transcript, slides, voice, language, show
       {!coverageUnclear && <p className="text-slate-500">{ar ? 'المؤشرات تقديرية وتعتمد على النص المتاح وتطابق المصطلحات.' : 'Estimates use the available transcript and keyword overlap.'}</p>}
       </>}
       <h3 className="text-base font-semibold">{ar ? 'الأداء الصوتي' : 'Vocal delivery'}</h3>
+      {(voice.timeline?.length ?? 0) >= 20 && <VoiceTimeline voice={voice} ar={ar} />}
       <p><strong>{ar ? 'سرعة الكلام: ' : 'Speaking pace: '}</strong>{delivery.words_per_minute === null ? (ar ? 'عينات غير كافية.' : 'Insufficient samples.') : (ar ? `حوالي ${delivery.words_per_minute} كلمة بالدقيقة؛ حافظ على سرعة تسمح بفهم الأفكار.` : `About ${delivery.words_per_minute} words per minute; aim for a pace that supports understanding.`)}</p>
       <p><strong>{ar ? 'الوقفات: ' : 'Pauses: '}</strong>{delivery.pauses === null ? (ar ? 'عينات غير كافية.' : 'Insufficient samples.') : (ar ? `رُصدت ${delivery.pauses} وقفات داخل الكلام، منها ${delivery.long_pauses} طويلة. استخدم الوقفات لإبراز الأفكار.` : `Detected ${delivery.pauses} internal pauses, including ${delivery.long_pauses} long pauses. Use pauses to emphasize ideas.`)}</p>
       <p><strong>{ar ? 'كلمات الحشوة: ' : 'Filler words: '}</strong>{delivery.possible_fillers === null ? (ar ? 'النص قصير للتحليل.' : 'Transcript too short.') : (ar ? `رُصدت ${delivery.possible_fillers} كلمات محتملة في التفريغ؛ بعضها قد يكون ذا معنى. جرّب وقفة قصيرة بدل الحشو.` : `Detected ${delivery.possible_fillers} possible fillers in the transcript; some may be meaningful. Try a short pause instead.`)}</p>
@@ -99,4 +101,41 @@ export function PresentationFeedback({ transcript, slides, voice, language, show
           : (ar ? 'ظهر تنوّع في طبقة الصوت أثناء الشرح.' : 'Your pitch varied across the sampled speech.')}</p>
     </section>
   )
+}
+
+function VoiceTimeline({ voice, ar }: { voice: VoiceSamples; ar: boolean }) {
+  const points = voice.timeline ?? []
+  const duration = Math.max(1, points.at(-1)?.ms ?? 0)
+  const x = (ms: number) => 12 + 296 * ms / duration
+  const runs: { start: number; end: number; audible: boolean; segment: number }[] = []
+  for (const p of points) {
+    const last = runs.at(-1)
+    if (last && last.audible === p.audible && last.segment === p.segment) last.end = p.ms
+    else runs.push({ start: p.ms, end: p.ms, audible: p.audible, segment: p.segment })
+  }
+  const pitchPoints = points.filter(p => p.pitch !== null)
+  const y = (hz: number) => 92 - 76 * Math.max(0, Math.min(1, (hz - 75) / 325))
+  const paths: string[] = []
+  let previous: typeof points[number] | undefined
+  for (const p of points) {
+    if (p.pitch === null) { previous = undefined; continue }
+    if (!previous || previous.segment !== p.segment) paths.push(`M ${x(p.ms)} ${y(p.pitch)}`)
+    else paths[paths.length - 1] += ` L ${x(p.ms)} ${y(p.pitch)}`
+    previous = p
+  }
+  return <div className="space-y-4 rounded-xl bg-[#F0F4FA] p-4">
+    {pitchPoints.length >= 12 && <div><h4 className="font-semibold">{ar ? 'تغيّر طبقة الصوت' : 'Pitch over time'}</h4>
+      <svg viewBox="0 0 340 112" className="mt-2 w-full" role="img" aria-label={ar ? 'رسم طبقة الصوت' : 'Pitch chart'}>
+        {[75, 200, 400].map(hz => <g key={hz}><line x1="12" x2="308" y1={y(hz)} y2={y(hz)} stroke="#CBD5E1"/><text x="312" y={y(hz)+3} fontSize="9" fill="#475569">{hz}</text></g>)}
+        {paths.map((d,i) => <path key={i} d={d} fill="none" stroke="#315B82" strokeWidth="1.8"/>)}
+      </svg><p className="text-xs text-slate-500">{ar ? 'طبقة الصوت بالهرتز، خلال فترات تشغيل المايك.' : 'Pitch in Hz during microphone-active intervals.'}</p></div>}
+    <div><h4 className="font-semibold">{ar ? 'الكلام والوقفات' : 'Speech and pauses'}</h4>
+      <svg viewBox="0 0 320 44" className="mt-2 w-full" role="img" aria-label={ar ? 'خط زمني للصوت والصمت' : 'Audio and silence timeline'}>
+        {runs.map((run,i) => <rect key={i} x={x(run.start)} y="5" width={Math.max(.5,x(Math.min(duration,run.end+250))-x(run.start))} height="20" fill={run.audible ? '#599D85' : '#E7B16B'}/>)}
+        <text x="12" y="39" fontSize="10" fill="#475569">0:00</text><text x="308" y="39" textAnchor="end" fontSize="10" fill="#475569">{Math.floor(duration/60000)}:{String(Math.floor(duration/1000)%60).padStart(2,'0')}</text>
+      </svg>
+      <div className="flex flex-wrap gap-4 text-xs"><span className="flex items-center gap-1"><span className="h-3 w-3 rounded bg-[#599D85]"/>{ar ? 'صوت' : 'Audio'}</span><span className="flex items-center gap-1"><span className="h-3 w-3 rounded bg-[#E7B16B]"/>{ar ? 'صمت تقديري' : 'Estimated silence'}</span></div>
+      <p className="mt-2 text-xs text-slate-500">{ar ? 'فترات المايك متصلة في الرسم؛ لا يشمل الوقت بين الإجابات. الضوضاء قد تؤثر على القياس.' : 'Microphone intervals are concatenated; time between answers is excluded. Noise may affect detection.'}</p>
+    </div>
+  </div>
 }
