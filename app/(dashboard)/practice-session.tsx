@@ -116,6 +116,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
   }, [session.phase, ambienceRoom])
 
   const videoRef = useRef<HTMLVideoElement>(null)
+  const [interviewVideoReady, setInterviewVideoReady] = useState(false)
   const [videoError, setVideoError] = useState('')
   const [videoBlocked, setVideoBlocked] = useState(false)
   const pausedAt = useRef(0)
@@ -542,6 +543,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
     setSlides(false)
     setCamera(false)
     setMediaError(false)
+    setInterviewVideoReady(false)
     setVideoError('')
     setVideoBlocked(false)
     setSecondsLeft(startedWithSeconds.current)
@@ -566,7 +568,8 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
         {isInterview ? (
           <div className="absolute inset-0">
             <div className="relative h-full w-full">
-              <video autoPlay loop muted playsInline aria-label={ar ? 'ثلاثة محاورين' : 'Three interviewers'} poster={`${process.env.NEXT_PUBLIC_GITHUB_PAGES_BASE_PATH ?? ''}/Three-Person%20Office%20Interview%20Panel.png`} src={`${process.env.NEXT_PUBLIC_GITHUB_PAGES_BASE_PATH ?? ''}/interview-idle.mp4`} className="h-full w-full object-cover object-center" />
+              <img src={`${process.env.NEXT_PUBLIC_GITHUB_PAGES_BASE_PATH ?? ''}/Three-Person%20Office%20Interview%20Panel.png`} alt={ar ? 'ثلاثة محاورين' : 'Three interviewers'} className="absolute inset-0 h-full w-full object-cover object-center" />
+              <video preload="auto" onPlaying={() => setInterviewVideoReady(true)} onWaiting={() => setInterviewVideoReady(false)} onStalled={() => setInterviewVideoReady(false)} onError={e => { setInterviewVideoReady(false); console.warn('Interview video error', e.currentTarget.error?.code) }} autoPlay loop muted playsInline aria-label={ar ? 'ثلاثة محاورين' : 'Three interviewers'} poster={`${process.env.NEXT_PUBLIC_GITHUB_PAGES_BASE_PATH ?? ''}/Three-Person%20Office%20Interview%20Panel.png`} src={`${process.env.NEXT_PUBLIC_GITHUB_PAGES_BASE_PATH ?? ''}/interview-idle.mp4`} className={`absolute inset-0 h-full w-full object-cover object-center ${interviewVideoReady ? 'opacity-100' : 'opacity-0'}`} />
               <div dir="ltr" className="absolute inset-x-[5%] top-[66%] grid grid-cols-3 gap-1 text-center">
                 {interviewerRoles.map((role, index) => <span key={role} className={`mx-auto rounded-lg px-2 py-1 text-xs font-semibold ${index === activeInterviewer && !interviewComplete ? 'bg-amber-300 text-slate-900' : 'bg-black/75 text-white'}`}>{role}{index === activeInterviewer && speakingInterviewer ? (ar ? ' · يتحدث' : ' · Speaking') : ''}</span>)}
               </div>
