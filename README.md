@@ -120,3 +120,7 @@ Pushes to `main` deploy automatically. You can also trigger deployment manually 
 | `supabase/` | Database and storage SQL |
 | `public/` | Images, video, audio, and icons |
 | `.github/workflows/pages.yml` | GitHub Pages build and deployment |
+
+## License
+
+All rights reserved. Use of TALEEK's original source code and assets requires prior written permission from the applicable copyright holder. See [LICENSE](LICENSE).
