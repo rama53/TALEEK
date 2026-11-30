@@ -12,7 +12,7 @@ import { questionsFromJobDescription } from '@/lib/job-interview'
 import { analyzeTranscript, buildAudienceQuestion, nextInterviewQuestion } from '@/lib/transcript-analysis'
 import { PresentationAIReview, presentationAIAvailable, requestPresentationAI, type AudienceAnswer, type PresentationReview } from './presentation-ai-review'
 import { PresentationFeedback, PresentationVoiceMonitor } from './presentation-feedback'
-import { questionFromSlides, summarizePitch, type VoiceSamples } from '@/lib/presentation-feedback'
+import { questionFromSlides, summarizeDelivery, type VoiceSamples } from '@/lib/presentation-feedback'
 import { AudienceQuestion } from './audience-question'
 import { CameraFeedback, CameraFeedbackReport } from './camera-feedback'
 import { cameraCoachingEvidence, emptyCameraSamples, type CameraSamples } from '@/lib/camera-feedback'
@@ -252,7 +252,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
         const response = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(accessToken ? { Authorization: 'Bearer ' + accessToken } : {}) },
-          body: JSON.stringify({ role: (interview?.jobTitle || 'General interview').slice(0, 200), job_description: (interview?.jobDescription ?? '').slice(0, 12000), language, delivery_observations: shareDelivery ? cameraCoachingEvidence(cameraSamples.current, true) : undefined, history: history.map(t => ({ question: t.question.slice(0, 600), answer: t.answer.slice(0, 6000) })) }),
+          body: JSON.stringify({ role: (interview?.jobTitle || 'General interview').slice(0, 200), job_description: (interview?.jobDescription ?? '').slice(0, 12000), language, delivery_observations: shareDelivery ? JSON.stringify({ camera: JSON.parse(cameraCoachingEvidence(cameraSamples.current, true)), voice: summarizeDelivery(voiceSamples.current, history.map(t => t.answer).join(' ')) }) : undefined, history: history.map(t => ({ question: t.question.slice(0, 600), answer: t.answer.slice(0, 6000) })) }),
           signal: controller.signal,
         })
         if (!response.ok) throw new Error('Feedback unavailable')
@@ -621,7 +621,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
           )}
         </aside>}
         {camera && <CameraFeedback preview={preview} samples={cameraSamples.current} language={language} paused={paused} analyzeBody={!isInterview} voice={!isInterview ? voiceSamples.current : undefined} />}
-        {!isInterview && !paused && speech.status === 'listening' && <PresentationVoiceMonitor samples={voiceSamples.current} />}
+        {!paused && speech.status === 'listening' && <PresentationVoiceMonitor samples={voiceSamples.current} />}
         {mediaError && <p role="alert" className="absolute bottom-32 start-4 rounded-lg bg-black/85 p-3 text-sm">{ar ? 'تحقق من أذونات الكاميرا والمايك' : 'Check camera and microphone permissions'}</p>}
         {(speech.status === 'unavailable' || speech.status === 'error') && <p role="status" className="absolute end-4 top-24 max-w-xs rounded-lg bg-black/80 p-2 text-xs">{ar ? 'التفريغ الصوتي غير متاح. تحقق من المايك أو استخدم Chrome.' : 'Voice transcription unavailable. Check your microphone or try Chrome.'}</p>}
         {isInterview && (
@@ -802,7 +802,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
           </section>}
           {!isInterview && !speech.busy && slideStatus !== 'loading' && <PresentationAIReview
             key={transcript}
-            source={{ transcript, slides: slideTexts, topic: presentationTopic, language, audience_answer: audienceAnswer ?? undefined, delivery_observations: shareDelivery ? JSON.stringify({ camera: JSON.parse(cameraCoachingEvidence(cameraSamples.current, false)), pitch_variation_semitones: summarizePitch(voiceSamples.current) }) : undefined }}
+            source={{ transcript, slides: slideTexts, topic: presentationTopic, language, audience_answer: audienceAnswer ?? undefined, delivery_observations: shareDelivery ? JSON.stringify({ camera: JSON.parse(cameraCoachingEvidence(cameraSamples.current, false)), voice: summarizeDelivery(voiceSamples.current, speech.transcript) }) : undefined }}
             token={accessToken}
             automatic={usePresentationAI}
             onResult={setPresentationReview}
@@ -811,7 +811,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
           <div className="rounded-xl bg-white p-4">
             {!isInterview && !(presentationReview?.transcript === transcript && presentationReview.result.score != null) && overall && <div className="flex items-start gap-4 py-3"><div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#BCE8D2] text-[#175D43]"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 4h16v12H9l-5 4z"/><path d="M8 8h8m-8 4h5"/></svg></div><div className="flex-1"><h3 className="font-semibold">{ar ? "ملاحظة محلية على المحتوى" : "Local content observation"}</h3>{overall.evidence && <p className="mt-1 text-sm text-[#35664F]">{overall.evidence}</p>}<p className="mt-2 text-sm text-[#985321]">{overall.note}</p></div></div>}
             <CameraFeedbackReport samples={cameraSamples.current} previous={previousCameraSamples.current} language={language} isInterview={isInterview} />
-            {!isInterview && <PresentationFeedback transcript={transcript} slides={slideTexts} voice={voiceSamples.current} language={language} showContent={!(presentationReview?.transcript === transcript && presentationReview.result.score != null)} />}
+            {<PresentationFeedback transcript={isInterview ? [...interviewTurns.map(t => t.answer), speech.transcript].filter(Boolean).join(' ') : speech.transcript} slides={slideTexts} voice={voiceSamples.current} language={language} showContent={!isInterview && !(presentationReview?.transcript === transcript && presentationReview.result.score != null)} />}
           </div>
           {isInterview && <><h2 className="text-xl font-bold">{ar ? 'مراجعة الأسئلة والإجابات' : 'Question and answer review'}</h2>
           {reviews.map((review, i) => (
