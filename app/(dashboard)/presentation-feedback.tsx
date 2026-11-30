@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
-import { presentationCoverage, sampleVoice, summarizePitch, type VoiceSamples } from '@/lib/presentation-feedback'
+import { presentationCoverage, sampleVoice, summarizePitch, summarizeDelivery, type VoiceSamples } from '@/lib/presentation-feedback'
 import type { Language } from './copy'
 
 export function PresentationVoiceMonitor({ samples }: { samples: VoiceSamples }) {
@@ -18,6 +18,9 @@ export function PresentationVoiceMonitor({ samples }: { samples: VoiceSamples })
           sourceStream.getTracks().forEach((track) => track.stop())
           return
         }
+        samples.lastFrameAt = undefined
+        samples.heardSpeech = false
+        samples.pendingSilenceMs = 0
         stream = sourceStream
         context = new AudioContext()
         const analyser = context.createAnalyser()
@@ -62,6 +65,7 @@ export function PresentationFeedback({ transcript, slides, voice, language, show
   const firstGap = coverage.find((slide) => !slide.covered)
   const example = /على سبيل المثال|مثلا|مثلًا|for example|for instance/iu.test(transcript)
   const pitch = summarizePitch(voice)
+  const delivery = summarizeDelivery(voice, transcript)
   const strong = words >= 15 && example && (!coverage.length || covered.length >= Math.ceil(coverage.length / 2))
   return (
     <section className="mt-4 space-y-3 border-t border-slate-200 pt-4 text-sm">
@@ -85,7 +89,10 @@ export function PresentationFeedback({ transcript, slides, voice, language, show
       {!coverageUnclear && <p className="text-slate-500">{ar ? 'المؤشرات تقديرية وتعتمد على النص المتاح وتطابق المصطلحات.' : 'Estimates use the available transcript and keyword overlap.'}</p>}
       </>}
       <h3 className="text-base font-semibold">{ar ? 'الأداء الصوتي' : 'Vocal delivery'}</h3>
-      <p>{pitch === null
+      <p><strong>{ar ? 'سرعة الكلام: ' : 'Speaking pace: '}</strong>{delivery.words_per_minute === null ? (ar ? 'عينات غير كافية.' : 'Insufficient samples.') : (ar ? `حوالي ${delivery.words_per_minute} كلمة بالدقيقة؛ حافظ على سرعة تسمح بفهم الأفكار.` : `About ${delivery.words_per_minute} words per minute; aim for a pace that supports understanding.`)}</p>
+      <p><strong>{ar ? 'الوقفات: ' : 'Pauses: '}</strong>{delivery.pauses === null ? (ar ? 'عينات غير كافية.' : 'Insufficient samples.') : (ar ? `رُصدت ${delivery.pauses} وقفات داخل الكلام، منها ${delivery.long_pauses} طويلة. استخدم الوقفات لإبراز الأفكار.` : `Detected ${delivery.pauses} internal pauses, including ${delivery.long_pauses} long pauses. Use pauses to emphasize ideas.`)}</p>
+      <p><strong>{ar ? 'كلمات الحشوة: ' : 'Filler words: '}</strong>{delivery.possible_fillers === null ? (ar ? 'النص قصير للتحليل.' : 'Transcript too short.') : (ar ? `رُصدت ${delivery.possible_fillers} كلمات محتملة في التفريغ؛ بعضها قد يكون ذا معنى. جرّب وقفة قصيرة بدل الحشو.` : `Detected ${delivery.possible_fillers} possible fillers in the transcript; some may be meaningful. Try a short pause instead.`)}</p>
+      <p><strong>{ar ? 'تنوع النبرة: ' : 'Pitch variation: '}</strong>{pitch === null
         ? (ar ? 'لا توجد عينات صوت واضحة كفاية لقياس تنويع النبرة.' : 'There are too few clear audio samples to estimate pitch variation.')
         : pitch < 2.5
           ? (ar ? 'تغيّر طبقة الصوت كان محدودًا. جرّب تمييز الكلمات المهمة بتنويع النبرة.' : 'Pitch variation was limited. Try varying your pitch to emphasize key words.')
