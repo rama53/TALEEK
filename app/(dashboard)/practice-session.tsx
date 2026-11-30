@@ -812,7 +812,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
             <details className="mb-3 text-sm text-slate-500"><summary className="cursor-pointer">{text.assessment}</summary><AssessmentCriteria title={text.assessment} criteria={isInterview ? [...new Set([...practice.criteria, ...interviewText.technicalCriteria])] : practice.criteria} /></details>
             {!isInterview && overall && <div className="flex items-start gap-4 py-3"><div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#BCE8D2] text-[#175D43]"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 4h16v12H9l-5 4z"/><path d="M8 8h8m-8 4h5"/></svg></div><div className="flex-1"><h3 className="font-semibold">{ar ? "محتوى الكلام" : "Speech content"}</h3>{overall.evidence && <p className="mt-1 text-sm text-[#35664F]">{overall.evidence}</p>}<p className="mt-2 text-sm text-[#985321]">{overall.note}</p></div></div>}
             {!isInterview && !overall && <p className="mt-3 text-sm">{ar ? 'لا يوجد نص كافٍ للتحليل.' : 'Not enough transcript for analysis.'}</p>}
-            <CameraFeedbackReport samples={cameraSamples.current} previous={previousCameraSamples.current} language={language} />
+            <CameraFeedbackReport samples={cameraSamples.current} previous={previousCameraSamples.current} language={language} isInterview={isInterview} />
             {!isInterview && <PresentationFeedback transcript={transcript} slides={slideTexts} voice={voiceSamples.current} language={language} />}
           </div>
           {isInterview && <><h2 className="text-xl font-bold">{ar ? 'مراجعة الأسئلة والإجابات' : 'Question and answer review'}</h2>
