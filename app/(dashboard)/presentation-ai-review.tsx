@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 
 type Language = 'ar' | 'en'
 export type AudienceAnswer = { question: string; answer: string }
-type Source = { transcript: string; slides: string[]; topic: string; language: Language; audience_answer?: AudienceAnswer }
+type Source = { transcript: string; slides: string[]; topic: string; language: Language; audience_answer?: AudienceAnswer; delivery_observations?: string }
 export type PresentationReview = {
   score: number | null
   summary: string
@@ -49,7 +49,7 @@ export function PresentationAIReview({ source, token, automatic, onResult }: {
   automatic: boolean
   onResult: (review: { transcript: string; result: PresentationReview }) => void
 }) {
-  const { transcript, slides, topic, language, audience_answer } = source
+  const { transcript, slides, topic, language, audience_answer, delivery_observations } = source
   const ar = language === 'ar'
   const hasTranscript = Boolean(transcript.trim())
   const canReview = presentationAIAvailable && (hasTranscript || Boolean(audience_answer))
@@ -65,7 +65,7 @@ export function PresentationAIReview({ source, token, automatic, onResult }: {
       setStatus('loading')
       setResult(null)
       try {
-        const response = await requestPresentationAI({ transcript, slides, topic, language, audience_answer }, 'review', token, controller.signal)
+        const response = await requestPresentationAI({ transcript, slides, topic, language, audience_answer, delivery_observations }, 'review', token, controller.signal)
         const fields = [response.summary, response.strength, response.gap, response.next_step]
         if (audience_answer) fields.push(response.audience_feedback?.feedback, response.audience_feedback?.improvement)
         const score = response.score
@@ -87,7 +87,7 @@ export function PresentationAIReview({ source, token, automatic, onResult }: {
     }
     void analyze()
     return () => controller.abort()
-  }, [attempt, canReview, transcript, slides, topic, language, audience_answer, token, onResult])
+  }, [attempt, canReview, transcript, slides, topic, language, audience_answer, delivery_observations, token, onResult])
 
   if (!canReview) return null
 
@@ -120,7 +120,7 @@ export function PresentationAIReview({ source, token, automatic, onResult }: {
       </div>
       {!result && status !== 'loading' && (
         <>
-          {!automatic && <p className="text-sm">{ar ? 'يُرسل طلب التقييم نص العرض والشرائح وإجابة سؤال الجمهور، إن وُجدت، إلى Groq.' : 'Requesting feedback sends the transcript, slides, and any audience answer to Groq.'}</p>}
+          {!automatic && <p className="text-sm">{ar ? 'يُرسل طلب التقييم النص والشرائح وإجابة الجمهور، ومؤشرات الأداء المجمعة إذا وافقت على مشاركتها، إلى Groq.' : 'Requesting feedback sends the transcript, slides, any audience answer, and aggregate delivery observations if you opted in, to Groq.'}</p>}
           <Button type="button" variant="outline" onClick={() => setAttempt(value => value + 1)}>
             {status === 'error' ? (ar ? 'إعادة المحاولة' : 'Try again') : (ar ? 'قيّم العرض' : 'Review my presentation')}
           </Button>
