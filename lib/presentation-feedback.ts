@@ -28,7 +28,7 @@ export function questionFromSlides(transcript: string, slides: string[], languag
   return { text, audio: null }
 }
 
-export type VoiceSamples = { voiced: number; pitch: number[]; lastVoicedAt?: number; activeMs?: number; pendingSilenceMs?: number; pauses?: number; longPauses?: number; lastFrameAt?: number; heardSpeech?: boolean }
+export type VoiceSamples = { voiced: number; pitch: number[]; lastVoicedAt?: number; activeMs?: number; pendingSilenceMs?: number; pauses?: number; longPauses?: number; lastFrameAt?: number; heardSpeech?: boolean; timeline?: { ms: number; pitch: number | null; audible: boolean; segment: number }[]; segment?: number }
 
 export function sampleVoice(samples: VoiceSamples, frame: Float32Array, sampleRate: number, now = performance.now()) {
   // Decimate to keep the correlation small while preserving the speech pitch range.
@@ -40,6 +40,8 @@ export function sampleVoice(samples: VoiceSamples, frame: Float32Array, sampleRa
   const audible = Math.sqrt(energy / Math.ceil(frame.length / stride)) >= 0.015
   if (delta > 500) { samples.heardSpeech = false; samples.pendingSilenceMs = 0 }
   const step = delta > 0 && delta <= 500 ? delta : 0
+  const point = { ms: (samples.timeline?.at(-1)?.ms ?? 0) + step, pitch: null as number | null, audible, segment: samples.segment ?? 0 }
+  ;(samples.timeline ??= []).push(point)
   if (!audible) { if (samples.heardSpeech) samples.pendingSilenceMs = (samples.pendingSilenceMs ?? 0) + step; return }
   if (samples.heardSpeech) {
     const silence = samples.pendingSilenceMs ?? 0
@@ -68,7 +70,8 @@ export function sampleVoice(samples: VoiceSamples, frame: Float32Array, sampleRa
     }
     const correlation = left && right ? product / Math.sqrt(left * right) : 0
     if (previous > 0.75 && correlation < previous && previous === peak) {
-      samples.pitch.push(rate / period)
+      point.pitch = rate / period
+      samples.pitch.push(point.pitch)
       samples.lastVoicedAt = now
       return
     }
