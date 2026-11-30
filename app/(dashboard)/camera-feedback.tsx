@@ -16,11 +16,14 @@ export function CameraFeedback({ preview, samples, language, paused, analyzeBody
 }) {
   const ar = language === 'ar'
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading')
+  const [bodyUnavailable, setBodyUnavailable] = useState(false)
   const poseLandmarker = useRef<PoseLandmarker | null>(null)
   const landmarker = useRef<FaceLandmarker | null>(null)
 
   useEffect(() => {
     let closed = false
+    setStatus('loading')
+    setBodyUnavailable(false)
     async function loadModel() {
       try {
         const { FaceLandmarker, FilesetResolver, PoseLandmarker } = await import('@mediapipe/tasks-vision')
@@ -42,7 +45,10 @@ export function CameraFeedback({ preview, samples, language, paused, analyzeBody
               numPoses: 1,
             }).catch(() => null)
             if (closed) pose?.close()
-            else poseLandmarker.current = pose
+            else {
+              poseLandmarker.current = pose
+              setBodyUnavailable(!pose)
+            }
           }
         }
       } catch {
@@ -63,6 +69,7 @@ export function CameraFeedback({ preview, samples, language, paused, analyzeBody
     if (status !== 'ready' || paused) return
     let previousFrame = -1
     let previousPoseSample = -Infinity
+    let previousSample = -Infinity
     const timer = window.setInterval(() => {
       const video = preview.current
       const detector = landmarker.current
@@ -70,15 +77,23 @@ export function CameraFeedback({ preview, samples, language, paused, analyzeBody
       previousFrame = video.currentTime
       try {
         const now = performance.now()
-        sampleCameraFrame(samples, detector.detectForVideo(video, now).faceLandmarks[0])
+        if (now - previousSample > 1000) {
+          samples.turnedFrames = 0
+          resetBodyTracking(samples)
+        }
+        previousSample = now
+        const aspect = video.videoWidth / Math.max(1, video.videoHeight) || 1
+        sampleCameraFrame(samples, detector.detectForVideo(video, now).faceLandmarks[0], aspect)
         if (poseLandmarker.current && now - previousPoseSample >= 500) {
           previousPoseSample = now
           try {
             const speaking = now - (voice?.lastVoicedAt ?? -Infinity) < 450
-            sampleBodyFrame(samples, poseLandmarker.current.detectForVideo(video, now).landmarks[0], speaking, now)
+            sampleBodyFrame(samples, poseLandmarker.current.detectForVideo(video, now).landmarks[0], speaking, now, aspect)
           } catch {
             poseLandmarker.current.close()
             poseLandmarker.current = null
+            setBodyUnavailable(true)
+            resetBodyTracking(samples)
           }
         }
       } catch {
@@ -92,10 +107,12 @@ export function CameraFeedback({ preview, samples, language, paused, analyzeBody
     }
   }, [paused, preview, samples, status, voice])
 
-  if (status === 'ready') return null
+  if (status === 'ready' && !bodyUnavailable) return null
   return (
     <p role="status" className="absolute end-4 bottom-28 rounded-lg bg-black/85 px-3 py-2 text-sm">
-      {status === 'loading'
+      {status === 'ready' && bodyUnavailable
+        ? (ar ? 'تحليل الوجه يعمل، لكن تحليل الجسم غير متاح.' : 'Face analysis is active, but body analysis is unavailable.')
+        : status === 'loading'
         ? (ar ? 'جاري تجهيز تحليل الكاميرا…' : 'Loading camera feedback…')
         : (ar ? 'تعذّر تشغيل تحليل الكاميرا. يمكنك متابعة العرض.' : 'Camera feedback is unavailable. You can keep presenting.')}
     </p>
