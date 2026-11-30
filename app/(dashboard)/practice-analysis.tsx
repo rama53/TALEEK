@@ -142,10 +142,6 @@ export function PracticeAnalysis({ language, mode, running, speech, previousAtte
       {result && (
         <div aria-live="polite" className="space-y-2 text-sm">
           <p>{text.words} · {result.wordCount}</p>
-          <h3 className="font-semibold">{text.followUp}</h3>
-          <p>{result.followUp}</p>
-          <h3 className="font-semibold">{text.notes}</h3>
-          <p>{result.note}</p>
           {result.evidence && (
             <figure className="rounded-lg border-s-2 border-primary bg-card p-3">
               <figcaption className="font-medium">{text.evidence}</figcaption>
