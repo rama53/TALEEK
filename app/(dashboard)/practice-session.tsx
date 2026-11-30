@@ -12,10 +12,10 @@ import { questionsFromJobDescription } from '@/lib/job-interview'
 import { analyzeTranscript, buildAudienceQuestion, nextInterviewQuestion } from '@/lib/transcript-analysis'
 import { PresentationAIReview, presentationAIAvailable, requestPresentationAI, type AudienceAnswer, type PresentationReview } from './presentation-ai-review'
 import { PresentationFeedback, PresentationVoiceMonitor } from './presentation-feedback'
-import { questionFromSlides, type VoiceSamples } from '@/lib/presentation-feedback'
+import { questionFromSlides, summarizePitch, type VoiceSamples } from '@/lib/presentation-feedback'
 import { AudienceQuestion } from './audience-question'
 import { CameraFeedback, CameraFeedbackReport } from './camera-feedback'
-import { emptyCameraSamples, type CameraSamples } from '@/lib/camera-feedback'
+import { cameraCoachingEvidence, emptyCameraSamples, type CameraSamples } from '@/lib/camera-feedback'
 import { InterviewDocument } from './interview-document'
 import { readPresentationSlides } from '@/lib/practice-files'
 import { PracticeAnalysis } from './practice-analysis'
@@ -136,6 +136,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
   const [mediaError, setMediaError] = useState(false)
   const voiceSamples = useRef<VoiceSamples>({ voiced: 0, pitch: [] })
   const cameraSamples = useRef(emptyCameraSamples())
+  const [shareDelivery, setShareDelivery] = useState(false)
   const previousCameraSamples = useRef<CameraSamples | null>(null)
   const preview = useRef<HTMLVideoElement>(null)
   const streams = useRef<Partial<Record<'camera', MediaStream>>>({})
@@ -252,7 +253,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
         const response = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(accessToken ? { Authorization: 'Bearer ' + accessToken } : {}) },
-          body: JSON.stringify({ role: (interview?.jobTitle || 'General interview').slice(0, 200), job_description: (interview?.jobDescription ?? '').slice(0, 12000), language, history: history.map(t => ({ question: t.question.slice(0, 600), answer: t.answer.slice(0, 6000) })) }),
+          body: JSON.stringify({ role: (interview?.jobTitle || 'General interview').slice(0, 200), job_description: (interview?.jobDescription ?? '').slice(0, 12000), language, delivery_observations: shareDelivery ? cameraCoachingEvidence(cameraSamples.current, true) : undefined, history: history.map(t => ({ question: t.question.slice(0, 600), answer: t.answer.slice(0, 6000) })) }),
           signal: controller.signal,
         })
         if (!response.ok) throw new Error('Feedback unavailable')
@@ -261,7 +262,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
       } catch { if (!controller.signal.aborted) setAiFeedbackStatus('error') }
     })()
     return () => controller.abort()
-  }, [isInterview, session.phase, speech.busy, speech.transcript, interviewTurns, interviewQuestion, interview, language, accessToken, feedbackAttempt])
+  }, [isInterview, session.phase, speech.busy, speech.transcript, interviewTurns, interviewQuestion, interview, language, accessToken, feedbackAttempt, shareDelivery])
   const interviewReportTranscript = interviewTranscriptEdit ?? [...interviewTurns.map(({ answer }) => answer), speech.transcript].filter(Boolean).join('\n\n')
   const heading = useRef<HTMLHeadingElement>(null)
   const completed = useRef(false)
@@ -802,7 +803,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
           </section>}
           {!isInterview && !speech.busy && slideStatus !== 'loading' && <PresentationAIReview
             key={transcript}
-            source={{ transcript, slides: slideTexts, topic: presentationTopic, language, audience_answer: audienceAnswer ?? undefined }}
+            source={{ transcript, slides: slideTexts, topic: presentationTopic, language, audience_answer: audienceAnswer ?? undefined, delivery_observations: shareDelivery ? JSON.stringify({ camera: JSON.parse(cameraCoachingEvidence(cameraSamples.current, false)), pitch_variation_semitones: summarizePitch(voiceSamples.current) }) : undefined }}
             token={accessToken}
             automatic={usePresentationAI}
             onResult={setPresentationReview}
@@ -859,6 +860,12 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
             <label className="mb-4 block text-sm font-medium">
               {language === 'ar' ? 'موضوع العرض (اختياري)' : 'Presentation topic (optional)'}
               <input name="presentation-topic" className={fieldClass} dir="auto" maxLength={160} />
+            </label>
+          )}
+          {presentationAIAvailable && (
+            <label className="mb-4 flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={shareDelivery} onChange={event => setShareDelivery(event.target.checked)} />
+              {language === 'ar' ? 'أوافق على مشاركة مؤشرات الكاميرا والصوت المجمعة المتاحة مع مزود الذكاء الاصطناعي لتخصيص التقرير، دون إرسال صور أو تسجيلات ضمن هذا التحليل.' : 'I agree to share available aggregate camera and voice observations with the AI provider for personalized feedback, without sending images or recordings as part of this analysis.'}
             </label>
           )}
           {!isInterview && presentationAIAvailable && (
