@@ -114,7 +114,7 @@ export function PresentationAIReview({ source, token, automatic, onResult }: {
           </div>
         )}
         <div>
-          <h2 className="text-xl font-bold">{ar ? 'تقييم العرض الذكي' : 'AI presentation review'}</h2>
+          <h2 className="text-xl font-bold">{ar ? 'تقييم المحتوى والشرح' : 'AI content and explanation review'}</h2>
           {hasTranscript && result && <p className="mt-2 text-sm">{result.summary}</p>}
         </div>
       </div>
