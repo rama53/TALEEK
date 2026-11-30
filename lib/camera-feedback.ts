@@ -93,3 +93,19 @@ export function sampleBodyFrame(samples: CameraSamples, pose?: (FacePoint & { vi
     samples.lastGestureAt = now
   }
 }
+
+/** Only aggregate observations, never frames, landmarks or biometric identifiers. */
+export function cameraCoachingEvidence(samples: CameraSamples, isInterview: boolean): string {
+  const face = samples.total >= 8 && samples.visible >= 8 && samples.visible / samples.total >= 0.6
+  const body = !isInterview && samples.bodySamples >= 8 && samples.shouldersVisible >= 8 && samples.shouldersVisible / samples.bodySamples >= 0.6
+  const hands = body && samples.speakingHandSamples >= 6 && samples.handsVisible / samples.bodySamples >= 0.33
+  return JSON.stringify({
+    face_detection: !face ? 'insufficient' : samples.visible / samples.total >= 0.8 ? 'mostly_visible' : 'variable',
+    sustained_head_turns: face ? samples.sideTurns : null,
+    ...(isInterview ? {} : {
+      shoulders: body ? 'mostly_detected' : 'insufficient',
+      sustained_shoulder_tilts: body ? samples.sustainedTilts : null,
+      speech_hand_movements: hands ? samples.speakingGestures : null,
+    }),
+  })
+}
