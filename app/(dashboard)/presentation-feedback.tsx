@@ -47,11 +47,12 @@ export function PresentationVoiceMonitor({ samples }: { samples: VoiceSamples })
   return null
 }
 
-export function PresentationFeedback({ transcript, slides, voice, language }: {
+export function PresentationFeedback({ transcript, slides, voice, language, showContent = true }: {
   transcript: string
   slides: string[]
   voice: VoiceSamples
   language: Language
+  showContent?: boolean
 }) {
   const ar = language === 'ar'
   const words = transcript.match(/[\p{L}\p{N}]+/gu)?.length ?? 0
@@ -64,7 +65,8 @@ export function PresentationFeedback({ transcript, slides, voice, language }: {
   const strong = words >= 15 && example && (!coverage.length || covered.length >= Math.ceil(coverage.length / 2))
   return (
     <section className="mt-4 space-y-3 border-t border-slate-200 pt-4 text-sm">
-      <h3 className="text-base font-semibold">{ar ? 'تقييم شرح العرض' : 'Presentation explanation review'}</h3>
+      {showContent && <>
+      <h3 className="text-base font-semibold">{ar ? 'تقييم المحتوى والشرح (محلي)' : 'Content and explanation (local)'}</h3>
       {words < 15 ? (
         <p>{ar ? 'النص قصير للحكم على الشرح. اشرح الفكرة وادعمها بمثال.' : 'The transcript is too short to assess the explanation. Explain the idea and support it with an example.'}</p>
       ) : coverageUnclear ? (
@@ -81,7 +83,8 @@ export function PresentationFeedback({ transcript, slides, voice, language }: {
       )}
       {coverageUnclear && words > 0 && <p className="text-slate-500">{ar ? 'اختلاف لغة الشرائح عن التفريغ أو كتابة المصطلحات بتهجئة مختلفة ممكن يمنع المطابقة.' : 'Different languages or spellings in slides and speech can prevent keyword matching.'}</p>}
       {!coverageUnclear && <p className="text-slate-500">{ar ? 'المؤشرات تقديرية وتعتمد على النص المتاح وتطابق المصطلحات.' : 'Estimates use the available transcript and keyword overlap.'}</p>}
-      <h3 className="text-base font-semibold">{ar ? 'تنويع نبرة الصوت' : 'Vocal pitch variation'}</h3>
+      </>}
+      <h3 className="text-base font-semibold">{ar ? 'الأداء الصوتي' : 'Vocal delivery'}</h3>
       <p>{pitch === null
         ? (ar ? 'لا توجد عينات صوت واضحة كفاية لقياس تنويع النبرة.' : 'There are too few clear audio samples to estimate pitch variation.')
         : pitch < 2.5
