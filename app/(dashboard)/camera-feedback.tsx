@@ -168,10 +168,6 @@ export function CameraFeedbackReport({ samples, previous, language, isInterview 
           {section.items.map(item => <p key={item} className="text-sm text-slate-700">{item}</p>)}
         </div>
       ))}
-      <div className="rounded-xl bg-[#E6EDF7] p-3 space-y-1">
-        <h3 className="text-sm font-semibold text-[#315B82]">{t('هدف المحاولة القادمة', 'Next practice goal')}</h3>
-        <p className="text-sm text-slate-700">{!faceReliable ? t('اضبط الإضاءة والكاميرا ثم جرّب جلسة قصيرة.', 'Adjust lighting and camera placement, then try a short session.') : isInterview ? t('تدرّب على إجابة لمدة دقيقة مع توجيه وجهك نحو الكاميرا بشكل طبيعي.', 'Practice a one-minute answer while naturally facing the camera.') : t('اشرح فكرة لمدة دقيقة بوضعية مريحة وإيماءات طبيعية تدعم كلامك.', 'Explain an idea for one minute with comfortable posture and natural gestures that support your words.')}</p>
-      </div>
       {comparison !== null && Math.abs(comparison) >= 0.1 && <p className="text-xs text-slate-500">{comparison > 0 ? t('كان رصد الوجه أوضح من المحاولة السابقة.', 'Face detection was clearer than in the previous attempt.') : t('كان رصد الوجه أقل وضوحًا من المحاولة السابقة.', 'Face detection was less clear than in the previous attempt.')}</p>}
       <p className="text-xs text-slate-500">{t('هذه ملاحظات تقديرية من الكاميرا، وليست قياسًا للثقة أو التواصل البصري. قد تتأثر بالإضاءة وزاوية التصوير.', 'These are estimated camera observations, not measures of confidence or eye contact. Lighting and camera angle may affect them.')}</p>
     </section>
