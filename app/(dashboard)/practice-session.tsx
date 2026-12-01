@@ -137,6 +137,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
   const voiceSamples = useRef<VoiceSamples>({ voiced: 0, pitch: [] })
   const cameraSamples = useRef(emptyCameraSamples())
   const [shareDelivery, setShareDelivery] = useState(false)
+  const [consentFields, setConsentFields] = useState<FormData | null>(null)
   const previousCameraSamples = useRef<CameraSamples | null>(null)
   const preview = useRef<HTMLVideoElement>(null)
   const streams = useRef<Partial<Record<'camera', MediaStream>>>({})
@@ -472,7 +473,11 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
   async function startPractice(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (savingStart.current || readingJobFile || readingCvFile) return
-    const fields = new FormData(event.currentTarget)
+    setConsentFields(new FormData(event.currentTarget))
+  }
+
+  async function beginPractice(fields: FormData) {
+    if (savingStart.current || readingJobFile || readingCvFile) return
     if (accessToken) {
       savingStart.current = true
       setIsSavingStart(true)
@@ -860,17 +865,23 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
               <input name="presentation-topic" className={fieldClass} dir="auto" maxLength={160} />
             </label>
           )}
-          {presentationAIAvailable && (
-            <label className="mb-4 flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-1" checked={shareDelivery} onChange={event => setShareDelivery(event.target.checked)} />
-              {language === 'ar' ? 'أوافق على مشاركة مؤشرات الكاميرا والصوت المجمعة المتاحة مع مزود الذكاء الاصطناعي لتخصيص التقرير، دون إرسال صور أو تسجيلات ضمن هذا التحليل.' : 'I agree to share available aggregate camera and voice observations with the AI provider for personalized feedback, without sending images or recordings as part of this analysis.'}
-            </label>
-          )}
-          {!isInterview && presentationAIAvailable && (
-            <label className="mb-4 flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-1" required checked={usePresentationAI} onChange={(event) => setUsePresentationAI(event.target.checked)} />
-              {language === 'ar' ? 'أوافق على إرسال نص العرض والشرائح وإجابة سؤال الجمهور إلى Groq لتوليد الأسئلة وتقييم العرض تلقائيًا عند انتهاء الجلسة.' : 'I agree to send the transcript, slide text and audience answer to Groq for question generation and automatic feedback at the end of the session.'}
-            </label>
+          {consentFields && createPortal(
+            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+              <section role="dialog" aria-modal="true" aria-labelledby="privacy-consent-title" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 text-[#142B49] shadow-xl">
+                <h2 id="privacy-consent-title" className="text-xl font-bold">{language === 'ar' ? 'خصوصيتك تهمّنا' : 'Your privacy matters'}</h2>
+                <p className="mt-3 text-sm">{language === 'ar' ? 'قبل بدء التدريب، يرجى الاطلاع على كيفية استخدام بياناتك:' : 'Before starting, please review how your data is used:'}</p>
+                <div className="my-4 space-y-3 rounded-xl bg-[#F0F4FA] p-4 text-sm">
+                  <p><strong>{language === 'ar' ? 'الكاميرا: ' : 'Camera: '}</strong>{language === 'ar' ? 'تُحلّل حركة الوجه والجسم محليًا عند تشغيل الكاميرا. لا تُرسل الصور إلى مزود الذكاء الاصطناعي ضمن هذا التحليل.' : 'Face and body movement are analyzed locally when the camera is enabled. Images are not sent to the AI provider as part of this analysis.'}</p>
+                  <p><strong>{language === 'ar' ? 'الميكروفون: ' : 'Microphone: '}</strong>{language === 'ar' ? 'قد يرسل المتصفح الصوت إلى خدمة التعرّف على الكلام لتحويله إلى نص.' : 'Your browser may send audio to its speech recognition service for transcription.'}</p>
+                  <p><strong>{language === 'ar' ? 'الذكاء الاصطناعي: ' : 'AI: '}</strong>{language === 'ar' ? 'قد يُرسل نص كلامك والمعلومات والمستندات ذات الصلة ومؤشرات الصوت والكاميرا المجمعة إلى مزود الذكاء الاصطناعي لتوليد الأسئلة والتقييم. تُرسل نصوص الأسئلة إلى خدمة توليد الصوت عند استخدامها.' : 'Your transcript, relevant information and document text, and aggregate voice and camera observations may be sent to the AI provider for questions and feedback. Question text is sent to the speech synthesis service when used.'}</p>
+                  <p>{language === 'ar' ? 'قد تُحفظ بيانات الجلسة والتقرير في حسابك عند تسجيل الدخول.' : 'Session details and feedback may be saved to your account when signed in.'}</p>
+                </div>
+                <div className="flex flex-col gap-2">
+                  <button type="button" autoFocus className="rounded-xl bg-[#142B49] px-4 py-3 font-semibold text-white" onClick={() => { const fields = consentFields; setConsentFields(null); setShareDelivery(true); setUsePresentationAI(true); void beginPractice(fields) }}>{language === 'ar' ? 'أوافق وأبدأ التدريب' : 'Agree and start practice'}</button>
+                  <button type="button" className="rounded-xl border border-slate-300 px-4 py-3" onClick={() => setConsentFields(null)}>{language === 'ar' ? 'إلغاء' : 'Cancel'}</button>
+                </div>
+              </section>
+            </div>, document.body
           )}
           {isInterview && (
             <div className="grid content-start gap-4 rounded-2xl border border-primary-border bg-primary-soft p-4 lg:row-span-2 lg:grid-rows-[auto_auto_1fr]"><div className="flex items-center gap-3"><span className="rounded-xl bg-primary px-3 py-2 font-bold text-white">01</span><div><h2 className="font-bold text-[#182D43]">{language === "ar" ? "الوظيفة المستهدفة" : "Target role"}</h2><p className="text-xs text-slate-600">{language === "ar" ? "لنخصص الأسئلة حسب المجال ومتطلبات الوظيفة." : "Tailor questions to the role and its requirements."}</p></div></div>
