@@ -803,18 +803,17 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
             <div className="grid gap-3 md:grid-cols-2">{[{ title: ar ? 'نقاط القوة' : 'Strengths', items: aiFeedback.strengths, color: '#CDEBDD' }, { title: ar ? 'فرص التحسين' : 'Improvements', items: aiFeedback.improvements, color: '#FCD4A5' }].map(group => <div key={group.title} className="rounded-xl p-4" style={{ background: group.color }}><h3 className="font-bold">{group.title}</h3><ul className="mt-2 list-disc space-y-2 ps-5 text-sm">{group.items.map((item, i) => <li key={i}>{item}</li>)}</ul></div>)}</div>
             <div className="rounded-xl bg-[#DCD0FA] p-4"><h3 className="font-bold">{ar ? 'خطة تطوير مخصصة' : 'Personal action plan'}</h3><ol className="mt-2 list-decimal space-y-2 ps-5 text-sm">{aiFeedback.action_plan.map((item, i) => <li key={i}>{item}</li>)}</ol></div>
           </section>}
-          {!isInterview && !speech.busy && slideStatus !== 'loading' && <PresentationAIReview
+          {!isInterview && usePresentationAI && !speech.busy && slideStatus !== 'loading' && <PresentationAIReview
             key={transcript}
             source={{ transcript, slides: slideTexts, topic: presentationTopic, language, audience_answer: audienceAnswer ?? undefined, delivery_observations: shareDelivery ? JSON.stringify({ camera: JSON.parse(cameraCoachingEvidence(cameraSamples.current, false)), voice: summarizeDelivery(voiceSamples.current, speech.transcript) }) : undefined }}
             token={accessToken}
-            automatic={usePresentationAI}
+            automatic={true}
             onResult={setPresentationReview}
           />}
           <h2 className="text-xl font-bold">{ar ? 'نظرة على أدائك' : 'Performance overview'}</h2>
           <div className="rounded-xl bg-white p-4">
-            {!isInterview && !(presentationReview?.transcript === transcript && presentationReview.result.score != null) && overall && <div className="flex items-start gap-4 py-3"><div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#BCE8D2] text-[#175D43]"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 4h16v12H9l-5 4z"/><path d="M8 8h8m-8 4h5"/></svg></div><div className="flex-1"><h3 className="font-semibold">{ar ? "ملاحظة محلية على المحتوى" : "Local content observation"}</h3>{overall.evidence && <p className="mt-1 text-sm text-[#35664F]">{overall.evidence}</p>}<p className="mt-2 text-sm text-[#985321]">{overall.note}</p></div></div>}
             <CameraFeedbackReport samples={cameraSamples.current} previous={previousCameraSamples.current} language={language} isInterview={isInterview} />
-            {<PresentationFeedback transcript={isInterview ? [...interviewTurns.map(t => t.answer), speech.transcript].filter(Boolean).join(' ') : speech.transcript} slides={slideTexts} voice={voiceSamples.current} language={language} showContent={!isInterview && !(presentationReview?.transcript === transcript && presentationReview.result.score != null)} />}
+            {<PresentationFeedback transcript={isInterview ? [...interviewTurns.map(t => t.answer), speech.transcript].filter(Boolean).join(' ') : speech.transcript} slides={slideTexts} voice={voiceSamples.current} language={language} showContent={false} />}
           </div>
           {isInterview && <><h2 className="text-xl font-bold">{ar ? 'مراجعة الأسئلة والإجابات' : 'Question and answer review'}</h2>
           {reviews.map((review, i) => (
@@ -869,8 +868,8 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
           )}
           {!isInterview && presentationAIAvailable && (
             <label className="mb-4 flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-1" checked={usePresentationAI} onChange={(event) => setUsePresentationAI(event.target.checked)} />
-              {language === 'ar' ? 'فعّل سؤال الجمهور وتقييم العرض بالذكاء الاصطناعي. يُرسل نص العرض والشرائح إلى Groq، وتُرسل إجابتك على سؤال الجمهور عند إعداد التقييم.' : 'Enable AI audience questions and presentation feedback. The transcript and slide text are sent to Groq, along with your audience answer when generating feedback.'}
+              <input type="checkbox" className="mt-1" required checked={usePresentationAI} onChange={(event) => setUsePresentationAI(event.target.checked)} />
+              {language === 'ar' ? 'أوافق على إرسال نص العرض والشرائح وإجابة سؤال الجمهور إلى Groq لتوليد الأسئلة وتقييم العرض تلقائيًا عند انتهاء الجلسة.' : 'I agree to send the transcript, slide text and audience answer to Groq for question generation and automatic feedback at the end of the session.'}
             </label>
           )}
           {isInterview && (
