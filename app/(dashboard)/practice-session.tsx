@@ -146,7 +146,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
   const streams = useRef<Partial<Record<'camera', MediaStream>>>({})
   const pending = useRef(new Set<string>())
   const generation = useRef(0)
-  const [aiFeedback, setAiFeedback] = useState<{ score: number; score_saved?: boolean | null; summary: string; strengths: string[]; improvements: string[]; action_plan: string[]; interviewer_scores: (number | null)[]; answers: { index: number; verdict?: keyof typeof answerVerdicts; feedback: string; improvement: string }[] } | null>(null)
+  const [aiFeedback, setAiFeedback] = useState<{ score: number | null; score_saved?: boolean | null; summary: string; strengths: string[]; improvements: string[]; action_plan: string[]; interviewer_scores: (number | null)[]; answers: { index: number; competency?: string; rating?: number | null; verdict?: keyof typeof answerVerdicts; feedback: string; improvement: string }[] } | null>(null)
   const [aiFeedbackStatus, setAiFeedbackStatus] = useState<'idle' | 'loading' | 'error'>('idle')
   const [interviewTurns, setInterviewTurns] = useState<{ question: string; answer: string }[]>([])
   const [interviewFollowUp, setInterviewFollowUp] = useState<string | null>(null)
@@ -714,6 +714,8 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
             ...turn,
             result,
             verdict: assessment?.verdict ? answerVerdicts[assessment.verdict]?.[language] : undefined,
+            competency: assessment?.competency,
+            rating: assessment?.rating,
             feedback: assessment?.feedback,
             improvement: assessment?.improvement || result?.note,
           }
@@ -777,7 +779,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
           )}
           {isInterview && aiFeedback && <section className="space-y-4 rounded-2xl bg-white p-5 text-[#142B49]">
             <div className="flex flex-wrap items-center gap-4 sm:flex-nowrap sm:gap-5">
-              <div
+              {aiFeedback.score !== null && <div
                 className="grid size-24 shrink-0 place-items-center rounded-full p-2"
                 style={{ background: `conic-gradient(#29966B ${aiFeedback.score}%, #E7EEF1 0)` }}
               >
@@ -787,7 +789,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
                     {aiFeedback.score}<span className="text-xs">/100</span>
                   </bdi>
                 </div>
-              </div>
+              </div>}
               <div className="min-w-0 flex-1 basis-44">
                 <h2 className="text-xl font-bold">{ar ? 'تقييم المقابلة الذكي' : 'AI interview review'}</h2>
                 <p className="mt-2 text-sm">{aiFeedback.summary}</p>
@@ -796,8 +798,8 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
                 {ar ? 'عرض تطوّر الدرجات' : 'View score progress'}
               </Button>
             </div>
-            <p className="text-xs text-slate-600">{ar ? 'تقدير تدريبي لجودة الإجابات، وليس قرار توظيف.' : 'Practice estimate of answer quality, not a hiring decision.'}</p>
-            {aiFeedback.interviewer_scores.map((score, i) => <div key={i}><div className="flex justify-between text-sm"><span>{roles[i]}</span><strong>{score === null ? '—' : score + '%'}</strong></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-[#315B82]" style={{ width: (score ?? 0) + '%' }} /></div></div>)}
+            <p className="text-xs text-slate-600">{ar ? 'تقييم تدريبي مستوحى من OPM. العلامة النهائية هي متوسط درجات المحاورين الذين لديهم إجابات قابلة للتقييم.' : 'OPM-inspired practice assessment. The overall score averages the interviewer scores with assessable answers.'}</p>
+            {aiFeedback.interviewer_scores.map((score, i) => <div key={i}><div className="flex justify-between text-sm"><span>{roles[i]}</span><strong>{score == null ? (ar ? 'غير مقيّم' : 'Not assessed') : score + '%'}</strong></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-[#315B82]" style={{ width: (score ?? 0) + '%' }} /></div></div>)}
             {reviewedAnswerCount > 0 && (
               <figure className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <figcaption className="flex flex-wrap items-baseline justify-between gap-2">
@@ -854,6 +856,12 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
                   <p className="font-semibold">{review.verdict ?? (aiFeedbackStatus === 'loading'
                     ? (ar ? 'جاري تقييم الإجابة…' : 'Assessing answer…')
                     : (ar ? 'الحكم على صحة الإجابة غير متاح' : 'Correctness assessment unavailable'))}</p>
+                  {review.competency && (
+                    <p className="flex flex-wrap gap-x-3 gap-y-1">
+                      <bdi>{review.competency}</bdi>
+                      <strong>{review.rating == null ? (ar ? 'غير مقيّم' : 'Not assessed') : <bdi>{review.rating}/5</bdi>}</strong>
+                    </p>
+                  )}
                   {review.feedback && <p dir="auto">{review.feedback}</p>}
                   {review.improvement && <p><strong>{ar ? 'اقتراح للتحسين' : 'Suggested improvement'}</strong><br />{review.improvement}</p>}
                 </div>
@@ -868,7 +876,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
                 comments={savedComments} onSaved={onReportSaved} />
             )}
             <button type="button" className="ms-auto text-sm font-medium text-[#315B82] underline underline-offset-4 hover:text-[#142B49] focus-visible:outline-2 focus-visible:outline-offset-4" onClick={() => {
-              const report = [ar ? 'طليق - تقرير الأداء' : 'Taleek - Performance report', ...stats.map(x => x.label + ': ' + x.value), ...reviews.map(r => [r.question, r.answer, r.verdict, r.feedback, r.improvement].filter(Boolean).join('\n')), transcript, ...notes, ...(presentationResult?.score != null ? [String(presentationResult.score) + '/100'] : []), ...(audienceFeedback && audienceAnswer ? [audienceAnswer.question, audienceAnswer.answer] : []), ...presentationComments, ...(aiFeedback ? [String(aiFeedback.score) + '/100', aiFeedback.summary, ...aiFeedback.strengths, ...aiFeedback.improvements, ...aiFeedback.action_plan] : [])].join('\n\n')
+              const report = [ar ? 'طليق - تقرير الأداء' : 'Taleek - Performance report', ...stats.map(x => x.label + ': ' + x.value), ...reviews.map(r => [r.question, r.answer, r.competency, r.rating != null ? r.rating + '/5' : null, r.verdict, r.feedback, r.improvement].filter(Boolean).join('\n')), transcript, ...notes, ...(presentationResult?.score != null ? [String(presentationResult.score) + '/100'] : []), ...(audienceFeedback && audienceAnswer ? [audienceAnswer.question, audienceAnswer.answer] : []), ...presentationComments, ...(aiFeedback ? [...(aiFeedback.score != null ? [aiFeedback.score + '/100'] : []), aiFeedback.summary, ...aiFeedback.strengths, ...aiFeedback.improvements, ...aiFeedback.action_plan] : [])].join('\n\n')
               const url = URL.createObjectURL(new Blob([report], { type: 'text/plain;charset=utf-8' }))
               const link = document.createElement('a'); link.href = url; link.download = 'taleek-report.txt'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
             }}>{ar ? 'تنزيل التقرير' : 'Download report'}</button>

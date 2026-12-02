@@ -13,6 +13,12 @@ Taleeq is a bilingual web app for rehearsing job interviews and presentations. I
 
 Practice sessions include a timer and browser microphone and camera controls. Speech recognition depends on browser support and may send audio to the browser's speech service. Signed-in users can review their five most recent completed sessions, interview score progress, saved reports, and available recordings.
 
+### AI assessment criteria
+
+- Interview feedback adapts [OPM structured interviews](https://www.opm.gov/policy-data-oversight/assessment-and-selection/structured-interviews/). The reviewer identifies the competency from the question and its interviewer role, then rates the answer against that role's behavioral anchors on a 1–5 scale. HR focuses on communication, collaboration, and ownership. The technical interviewer focuses on accuracy, problem solving, and verification. The hiring manager focuses on priorities, judgment, and coordination. Questions about past experience use STAR (Situation, Task, Action, Result) to identify evidence.
+- Taleeq averages assessable ratings within each role and converts the average to 0–100, with levels 1, 2, 3, 4, and 5 corresponding to 0, 25, 50, 75, and 100. The overall score is the equally weighted average of displayed role scores, rounded to a whole number. Blank or unassessable answers receive no rating. Roles without ratings are excluded from the overall score.
+- Presentation review adapts the AAC&U Oral Communication VALUE Rubric's central message, organization, supporting material, and language dimensions for transcript-based coaching. Taleeq reports a 0–100 practice score for the presentation and separate written feedback for the audience answer. [AAC&U VALUE rubrics](https://www.aacu.org/initiatives/value-initiative/value-rubrics)
+
 ## Technologies
 
 | Technology | How Taleeq uses it |
