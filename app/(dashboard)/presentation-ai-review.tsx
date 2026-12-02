@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 
 type Language = 'ar' | 'en'
 export type AudienceAnswer = { question: string; answer: string }
-type Source = { transcript: string; slides: string[]; topic: string; language: Language; audience_answer?: AudienceAnswer }
+type Source = { transcript: string; slides: string[]; topic: string; language: Language; audience_answer?: AudienceAnswer; delivery_observations?: string }
 export type PresentationReview = {
   score: number | null
   summary: string
@@ -49,7 +49,7 @@ export function PresentationAIReview({ source, token, automatic, onResult }: {
   automatic: boolean
   onResult: (review: { transcript: string; result: PresentationReview }) => void
 }) {
-  const { transcript, slides, topic, language, audience_answer } = source
+  const { transcript, slides, topic, language, audience_answer, delivery_observations } = source
   const ar = language === 'ar'
   const hasTranscript = Boolean(transcript.trim())
   const canReview = presentationAIAvailable && (hasTranscript || Boolean(audience_answer))
@@ -65,7 +65,7 @@ export function PresentationAIReview({ source, token, automatic, onResult }: {
       setStatus('loading')
       setResult(null)
       try {
-        const response = await requestPresentationAI({ transcript, slides, topic, language, audience_answer }, 'review', token, controller.signal)
+        const response = await requestPresentationAI({ transcript, slides, topic, language, audience_answer, delivery_observations }, 'review', token, controller.signal)
         const fields = [response.summary, response.strength, response.gap, response.next_step]
         if (audience_answer) fields.push(response.audience_feedback?.feedback, response.audience_feedback?.improvement)
         const score = response.score
@@ -87,7 +87,7 @@ export function PresentationAIReview({ source, token, automatic, onResult }: {
     }
     void analyze()
     return () => controller.abort()
-  }, [attempt, canReview, transcript, slides, topic, language, audience_answer, token, onResult])
+  }, [attempt, canReview, transcript, slides, topic, language, audience_answer, delivery_observations, token, onResult])
 
   if (!canReview) return null
 
@@ -97,7 +97,7 @@ export function PresentationAIReview({ source, token, automatic, onResult }: {
     'backend-503': ['مفتاح Groq غير مضبوط في نافذة تشغيل الـBackend.', 'The Groq API key is missing from the backend environment.'],
     'backend-504': ['الـBackend شغّال، بس ما قدر يتصل بـGroq. جرّب المراجعة مرة ثانية.', 'The backend is running but could not reach Groq. Try reviewing again.'],
     'groq-incomplete': ['Groq رجّع مراجعة ناقصة أو بصيغة غير متوقعة. جرّب المراجعة مرة ثانية.', 'Groq returned an incomplete or unexpected review. Try reviewing again.'],
-    'backend-429': ['تم بلوغ حدّ طلبات Groq. التقييم المحلي متاح.', 'Groq quota was reached. Local feedback is available.'],
+    'backend-429': ['تم بلوغ حدّ طلبات Groq. جرّب مرة أخرى لاحقًا.', 'Groq quota was reached. Try again later.'],
     'groq-400': ['Groq رفض إعدادات الطلب (400).', 'Groq rejected the request settings (400).'],
     'groq-401': ['Groq رفض مفتاح الوصول (401).', 'Groq rejected the credentials (401).'],
     'groq-403': ['Groq رفض الوصول للمشروع أو الموديل (403).', 'Groq denied access to the project or model (403).'],
@@ -114,20 +114,20 @@ export function PresentationAIReview({ source, token, automatic, onResult }: {
           </div>
         )}
         <div>
-          <h2 className="text-xl font-bold">{ar ? 'تقييم العرض الذكي' : 'AI presentation review'}</h2>
+          <h2 className="text-xl font-bold">{ar ? 'تقييم المحتوى والشرح' : 'AI content and explanation review'}</h2>
           {hasTranscript && result && <p className="mt-2 text-sm">{result.summary}</p>}
         </div>
       </div>
-      {!result && status !== 'loading' && (
+      {!result && status === 'error' && (
         <>
-          {!automatic && <p className="text-sm">{ar ? 'يُرسل طلب التقييم نص العرض والشرائح وإجابة سؤال الجمهور، إن وُجدت، إلى Groq.' : 'Requesting feedback sends the transcript, slides, and any audience answer to Groq.'}</p>}
+          {!automatic && <p className="text-sm">{ar ? 'يُرسل طلب التقييم النص والشرائح وإجابة الجمهور، ومؤشرات الأداء المجمعة إذا وافقت على مشاركتها، إلى Groq.' : 'Requesting feedback sends the transcript, slides, any audience answer, and aggregate delivery observations if you opted in, to Groq.'}</p>}
           <Button type="button" variant="outline" onClick={() => setAttempt(value => value + 1)}>
             {status === 'error' ? (ar ? 'إعادة المحاولة' : 'Try again') : (ar ? 'قيّم العرض' : 'Review my presentation')}
           </Button>
         </>
       )}
       {status === 'loading' && <p role="status" className="animate-pulse text-sm">{ar ? 'جاري تحليل العرض بالذكاء الاصطناعي…' : 'AI is reviewing your presentation…'}</p>}
-      {status === 'error' && <p role="status" className="text-sm">{message ?? (ar ? 'تعذّر تقييم العرض بالذكاء الاصطناعي. الملاحظات المحلية متاحة أدناه.' : 'AI review is unavailable. Local feedback is available below.')}</p>}
+      {status === 'error' && <p role="status" className="text-sm">{message ?? (ar ? 'تعذّر تقييم العرض بالذكاء الاصطناعي. يمكنك إعادة المحاولة.' : 'AI review is unavailable. You can try again.')}</p>}
       {result && <div aria-live="polite" className="space-y-4">
         {hasTranscript && <>
           <div className="grid gap-3 md:grid-cols-2">

@@ -12,16 +12,15 @@ import { questionsFromJobDescription } from '@/lib/job-interview'
 import { analyzeTranscript, buildAudienceQuestion, nextInterviewQuestion } from '@/lib/transcript-analysis'
 import { PresentationAIReview, presentationAIAvailable, requestPresentationAI, type AudienceAnswer, type PresentationReview } from './presentation-ai-review'
 import { PresentationFeedback, PresentationVoiceMonitor } from './presentation-feedback'
-import { questionFromSlides, type VoiceSamples } from '@/lib/presentation-feedback'
+import { questionFromSlides, summarizeDelivery, type VoiceSamples } from '@/lib/presentation-feedback'
 import { AudienceQuestion } from './audience-question'
 import { CameraFeedback, CameraFeedbackReport } from './camera-feedback'
-import { emptyCameraSamples, type CameraSamples } from '@/lib/camera-feedback'
+import { cameraCoachingEvidence, emptyCameraSamples, type CameraSamples } from '@/lib/camera-feedback'
 import { InterviewDocument } from './interview-document'
 import { readPresentationSlides } from '@/lib/practice-files'
 import { PracticeAnalysis } from './practice-analysis'
 import type { DashboardCopy, Language } from './copy'
 import type { InterviewType } from './recent-sessions'
-import { AssessmentCriteria } from './assessment-criteria'
 
 type Practice = {
   setup: string
@@ -117,6 +116,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
   }, [session.phase, ambienceRoom])
 
   const videoRef = useRef<HTMLVideoElement>(null)
+  const [interviewVideoReady, setInterviewVideoReady] = useState(false)
   const [videoError, setVideoError] = useState('')
   const [videoBlocked, setVideoBlocked] = useState(false)
   const pausedAt = useRef(0)
@@ -136,6 +136,8 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
   const [mediaError, setMediaError] = useState(false)
   const voiceSamples = useRef<VoiceSamples>({ voiced: 0, pitch: [] })
   const cameraSamples = useRef(emptyCameraSamples())
+  const [shareDelivery, setShareDelivery] = useState(false)
+  const [consentFields, setConsentFields] = useState<FormData | null>(null)
   const previousCameraSamples = useRef<CameraSamples | null>(null)
   const preview = useRef<HTMLVideoElement>(null)
   const streams = useRef<Partial<Record<'camera', MediaStream>>>({})
@@ -252,7 +254,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
         const response = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(accessToken ? { Authorization: 'Bearer ' + accessToken } : {}) },
-          body: JSON.stringify({ role: (interview?.jobTitle || 'General interview').slice(0, 200), job_description: (interview?.jobDescription ?? '').slice(0, 12000), language, history: history.map(t => ({ question: t.question.slice(0, 600), answer: t.answer.slice(0, 6000) })) }),
+          body: JSON.stringify({ role: (interview?.jobTitle || 'General interview').slice(0, 200), job_description: (interview?.jobDescription ?? '').slice(0, 12000), language, delivery_observations: shareDelivery ? JSON.stringify({ camera: JSON.parse(cameraCoachingEvidence(cameraSamples.current, true)), voice: summarizeDelivery(voiceSamples.current, history.map(t => t.answer).join(' ')) }) : undefined, history: history.map(t => ({ question: t.question.slice(0, 600), answer: t.answer.slice(0, 6000) })) }),
           signal: controller.signal,
         })
         if (!response.ok) throw new Error('Feedback unavailable')
@@ -261,7 +263,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
       } catch { if (!controller.signal.aborted) setAiFeedbackStatus('error') }
     })()
     return () => controller.abort()
-  }, [isInterview, session.phase, speech.busy, speech.transcript, interviewTurns, interviewQuestion, interview, language, accessToken, feedbackAttempt])
+  }, [isInterview, session.phase, speech.busy, speech.transcript, interviewTurns, interviewQuestion, interview, language, accessToken, feedbackAttempt, shareDelivery])
   const interviewReportTranscript = interviewTranscriptEdit ?? [...interviewTurns.map(({ answer }) => answer), speech.transcript].filter(Boolean).join('\n\n')
   const heading = useRef<HTMLHeadingElement>(null)
   const completed = useRef(false)
@@ -471,7 +473,11 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
   async function startPractice(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (savingStart.current || readingJobFile || readingCvFile) return
-    const fields = new FormData(event.currentTarget)
+    setConsentFields(new FormData(event.currentTarget))
+  }
+
+  async function beginPractice(fields: FormData) {
+    if (savingStart.current || readingJobFile || readingCvFile) return
     if (accessToken) {
       savingStart.current = true
       setIsSavingStart(true)
@@ -542,6 +548,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
     setSlides(false)
     setCamera(false)
     setMediaError(false)
+    setInterviewVideoReady(false)
     setVideoError('')
     setVideoBlocked(false)
     setSecondsLeft(startedWithSeconds.current)
@@ -566,7 +573,8 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
         {isInterview ? (
           <div className="absolute inset-0">
             <div className="relative h-full w-full">
-              <video autoPlay loop muted playsInline aria-label={ar ? 'ثلاثة محاورين' : 'Three interviewers'} poster={`${process.env.NEXT_PUBLIC_GITHUB_PAGES_BASE_PATH ?? ''}/Three-Person%20Office%20Interview%20Panel.png`} src={`${process.env.NEXT_PUBLIC_GITHUB_PAGES_BASE_PATH ?? ''}/interview-idle.mp4`} className="h-full w-full object-cover object-center" />
+              <img src={`${process.env.NEXT_PUBLIC_GITHUB_PAGES_BASE_PATH ?? ''}/Three-Person%20Office%20Interview%20Panel.png`} alt={ar ? 'ثلاثة محاورين' : 'Three interviewers'} className="absolute inset-0 h-full w-full object-cover object-center" />
+              <video preload="auto" onPlaying={() => setInterviewVideoReady(true)} onWaiting={() => setInterviewVideoReady(false)} onStalled={() => setInterviewVideoReady(false)} onError={e => { setInterviewVideoReady(false); console.warn('Interview video error', e.currentTarget.error?.code) }} autoPlay loop muted playsInline aria-label={ar ? 'ثلاثة محاورين' : 'Three interviewers'} poster={`${process.env.NEXT_PUBLIC_GITHUB_PAGES_BASE_PATH ?? ''}/Three-Person%20Office%20Interview%20Panel.png`} src={`${process.env.NEXT_PUBLIC_GITHUB_PAGES_BASE_PATH ?? ''}/interview-idle.mp4`} className={`absolute inset-0 h-full w-full object-cover object-center ${interviewVideoReady ? 'opacity-100' : 'opacity-0'}`} />
               <div dir="ltr" className="absolute inset-x-[5%] top-[66%] grid grid-cols-3 gap-1 text-center">
                 {interviewerRoles.map((role, index) => <span key={role} className={`mx-auto rounded-lg px-2 py-1 text-xs font-semibold ${index === activeInterviewer && !interviewComplete ? 'bg-amber-300 text-slate-900' : 'bg-black/75 text-white'}`}>{role}{index === activeInterviewer && speakingInterviewer ? (ar ? ' · يتحدث' : ' · Speaking') : ''}</span>)}
               </div>
@@ -621,7 +629,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
           )}
         </aside>}
         {camera && <CameraFeedback preview={preview} samples={cameraSamples.current} language={language} paused={paused} analyzeBody={!isInterview} voice={!isInterview ? voiceSamples.current : undefined} />}
-        {!isInterview && !paused && speech.status === 'listening' && <PresentationVoiceMonitor samples={voiceSamples.current} />}
+        {!paused && speech.status === 'listening' && <PresentationVoiceMonitor samples={voiceSamples.current} />}
         {mediaError && <p role="alert" className="absolute bottom-32 start-4 rounded-lg bg-black/85 p-3 text-sm">{ar ? 'تحقق من أذونات الكاميرا والمايك' : 'Check camera and microphone permissions'}</p>}
         {(speech.status === 'unavailable' || speech.status === 'error') && <p role="status" className="absolute end-4 top-24 max-w-xs rounded-lg bg-black/80 p-2 text-xs">{ar ? 'التفريغ الصوتي غير متاح. تحقق من المايك أو استخدم Chrome.' : 'Voice transcription unavailable. Check your microphone or try Chrome.'}</p>}
         {isInterview && (
@@ -800,20 +808,17 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
             <div className="grid gap-3 md:grid-cols-2">{[{ title: ar ? 'نقاط القوة' : 'Strengths', items: aiFeedback.strengths, color: '#CDEBDD' }, { title: ar ? 'فرص التحسين' : 'Improvements', items: aiFeedback.improvements, color: '#FCD4A5' }].map(group => <div key={group.title} className="rounded-xl p-4" style={{ background: group.color }}><h3 className="font-bold">{group.title}</h3><ul className="mt-2 list-disc space-y-2 ps-5 text-sm">{group.items.map((item, i) => <li key={i}>{item}</li>)}</ul></div>)}</div>
             <div className="rounded-xl bg-[#DCD0FA] p-4"><h3 className="font-bold">{ar ? 'خطة تطوير مخصصة' : 'Personal action plan'}</h3><ol className="mt-2 list-decimal space-y-2 ps-5 text-sm">{aiFeedback.action_plan.map((item, i) => <li key={i}>{item}</li>)}</ol></div>
           </section>}
-          {!isInterview && !speech.busy && slideStatus !== 'loading' && <PresentationAIReview
+          {!isInterview && usePresentationAI && !speech.busy && slideStatus !== 'loading' && <PresentationAIReview
             key={transcript}
-            source={{ transcript, slides: slideTexts, topic: presentationTopic, language, audience_answer: audienceAnswer ?? undefined }}
+            source={{ transcript, slides: slideTexts, topic: presentationTopic, language, audience_answer: audienceAnswer ?? undefined, delivery_observations: shareDelivery ? JSON.stringify({ camera: JSON.parse(cameraCoachingEvidence(cameraSamples.current, false)), voice: summarizeDelivery(voiceSamples.current, speech.transcript) }) : undefined }}
             token={accessToken}
-            automatic={usePresentationAI}
+            automatic={true}
             onResult={setPresentationReview}
           />}
           <h2 className="text-xl font-bold">{ar ? 'نظرة على أدائك' : 'Performance overview'}</h2>
           <div className="rounded-xl bg-white p-4">
-            <details className="mb-3 text-sm text-slate-500"><summary className="cursor-pointer">{text.assessment}</summary><AssessmentCriteria title={text.assessment} criteria={isInterview ? [...new Set([...practice.criteria, ...interviewText.technicalCriteria])] : practice.criteria} /></details>
-            {!isInterview && overall && <div className="flex items-start gap-4 py-3"><div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#BCE8D2] text-[#175D43]"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 4h16v12H9l-5 4z"/><path d="M8 8h8m-8 4h5"/></svg></div><div className="flex-1"><h3 className="font-semibold">{ar ? "محتوى الكلام" : "Speech content"}</h3>{overall.evidence && <p className="mt-1 text-sm text-[#35664F]">{overall.evidence}</p>}<p className="mt-2 text-sm text-[#985321]">{overall.note}</p></div></div>}
-            {!isInterview && !overall && <p className="mt-3 text-sm">{ar ? 'لا يوجد نص كافٍ للتحليل.' : 'Not enough transcript for analysis.'}</p>}
-            <CameraFeedbackReport samples={cameraSamples.current} previous={previousCameraSamples.current} language={language} />
-            {!isInterview && <PresentationFeedback transcript={transcript} slides={slideTexts} voice={voiceSamples.current} language={language} />}
+            <CameraFeedbackReport samples={cameraSamples.current} previous={previousCameraSamples.current} language={language} isInterview={isInterview} />
+            {<PresentationFeedback transcript={isInterview ? [...interviewTurns.map(t => t.answer), speech.transcript].filter(Boolean).join(' ') : speech.transcript} slides={slideTexts} voice={voiceSamples.current} language={language} showContent={false} />}
           </div>
           {isInterview && <><h2 className="text-xl font-bold">{ar ? 'مراجعة الأسئلة والإجابات' : 'Question and answer review'}</h2>
           {reviews.map((review, i) => (
@@ -835,7 +840,6 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
               </div>
             </details>
           ))}</>}
-          <div className="rounded-xl bg-[#CDEBDD] p-5"><h2 className="text-lg font-bold">{ar ? 'خطة التدريب القادمة' : 'Next practice plan'}</h2>{notes.length ? <ol className="mt-3 list-decimal space-y-2 ps-5 text-sm">{notes.map(note => <li key={note}>{note}</li>)}</ol> : <p className="mt-2 text-sm">{ar ? 'سجّل إجابة أو عرضًا للحصول على ملاحظات مخصصة.' : 'Record an answer or presentation for tailored feedback.'}</p>}</div>
           <details className="rounded-xl bg-white p-4"><summary className="cursor-pointer font-semibold">{ar ? 'عرض نص التدريب' : 'View practice transcript'}</summary><PracticeAnalysis presentationTopic={presentationTopic} previousAttempt={previousAttempt} speech={isInterview ? { ...speech, transcript: interviewReportTranscript, setTranscript: value => setInterviewTranscriptEdit(typeof value === 'function' ? value(interviewReportTranscript) : value) } : speech} language={language} mode={isInterview ? 'personal' : 'presentation'} running={false} /></details>
           <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
             {accessToken && remoteSessionId.current && !speech.busy && (
@@ -861,11 +865,23 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
               <input name="presentation-topic" className={fieldClass} dir="auto" maxLength={160} />
             </label>
           )}
-          {!isInterview && presentationAIAvailable && (
-            <label className="mb-4 flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-1" checked={usePresentationAI} onChange={(event) => setUsePresentationAI(event.target.checked)} />
-              {language === 'ar' ? 'فعّل سؤال الجمهور وتقييم العرض بالذكاء الاصطناعي. يُرسل نص العرض والشرائح إلى Groq، وتُرسل إجابتك على سؤال الجمهور عند إعداد التقييم.' : 'Enable AI audience questions and presentation feedback. The transcript and slide text are sent to Groq, along with your audience answer when generating feedback.'}
-            </label>
+          {consentFields && createPortal(
+            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+              <section role="dialog" aria-modal="true" aria-labelledby="privacy-consent-title" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 text-[#142B49] shadow-xl">
+                <h2 id="privacy-consent-title" className="text-xl font-bold">{language === 'ar' ? 'خصوصيتك تهمّنا' : 'Your privacy matters'}</h2>
+                <p className="mt-3 text-sm">{language === 'ar' ? 'قبل بدء التدريب، يرجى الاطلاع على كيفية استخدام بياناتك:' : 'Before starting, please review how your data is used:'}</p>
+                <div className="my-4 space-y-3 rounded-xl bg-[#F0F4FA] p-4 text-sm">
+                  <p><strong>{language === 'ar' ? 'الكاميرا: ' : 'Camera: '}</strong>{language === 'ar' ? 'تُحلّل حركة الوجه والجسم محليًا عند تشغيل الكاميرا. لا تُرسل الصور إلى مزود الذكاء الاصطناعي ضمن هذا التحليل.' : 'Face and body movement are analyzed locally when the camera is enabled. Images are not sent to the AI provider as part of this analysis.'}</p>
+                  <p><strong>{language === 'ar' ? 'الميكروفون: ' : 'Microphone: '}</strong>{language === 'ar' ? 'قد يرسل المتصفح الصوت إلى خدمة التعرّف على الكلام لتحويله إلى نص.' : 'Your browser may send audio to its speech recognition service for transcription.'}</p>
+                  <p><strong>{language === 'ar' ? 'الذكاء الاصطناعي: ' : 'AI: '}</strong>{language === 'ar' ? 'قد يُرسل نص كلامك والمعلومات والمستندات ذات الصلة ومؤشرات الصوت والكاميرا المجمعة إلى مزود الذكاء الاصطناعي لتوليد الأسئلة والتقييم. تُرسل نصوص الأسئلة إلى خدمة توليد الصوت عند استخدامها.' : 'Your transcript, relevant information and document text, and aggregate voice and camera observations may be sent to the AI provider for questions and feedback. Question text is sent to the speech synthesis service when used.'}</p>
+                  <p>{language === 'ar' ? 'قد تُحفظ بيانات الجلسة والتقرير في حسابك عند تسجيل الدخول.' : 'Session details and feedback may be saved to your account when signed in.'}</p>
+                </div>
+                <div className="flex flex-col gap-2">
+                  <button type="button" autoFocus className="rounded-xl bg-[#142B49] px-4 py-3 font-semibold text-white" onClick={() => { const fields = consentFields; setConsentFields(null); setShareDelivery(true); setUsePresentationAI(true); void beginPractice(fields) }}>{language === 'ar' ? 'أوافق وأبدأ التدريب' : 'Agree and start practice'}</button>
+                  <button type="button" className="rounded-xl border border-slate-300 px-4 py-3" onClick={() => setConsentFields(null)}>{language === 'ar' ? 'إلغاء' : 'Cancel'}</button>
+                </div>
+              </section>
+            </div>, document.body
           )}
           {isInterview && (
             <div className="grid content-start gap-4 rounded-2xl border border-primary-border bg-primary-soft p-4 lg:row-span-2 lg:grid-rows-[auto_auto_1fr]"><div className="flex items-center gap-3"><span className="rounded-xl bg-primary px-3 py-2 font-bold text-white">01</span><div><h2 className="font-bold text-[#182D43]">{language === "ar" ? "الوظيفة المستهدفة" : "Target role"}</h2><p className="text-xs text-slate-600">{language === "ar" ? "لنخصص الأسئلة حسب المجال ومتطلبات الوظيفة." : "Tailor questions to the role and its requirements."}</p></div></div>

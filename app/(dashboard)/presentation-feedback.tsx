@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
-import { presentationCoverage, sampleVoice, summarizePitch, type VoiceSamples } from '@/lib/presentation-feedback'
+import { presentationCoverage, sampleVoice, summarizePitch, summarizeDelivery, type VoiceSamples } from '@/lib/presentation-feedback'
 import type { Language } from './copy'
 
 export function PresentationVoiceMonitor({ samples }: { samples: VoiceSamples }) {
@@ -18,6 +18,10 @@ export function PresentationVoiceMonitor({ samples }: { samples: VoiceSamples })
           sourceStream.getTracks().forEach((track) => track.stop())
           return
         }
+        samples.segment = (samples.segment ?? 0) + 1
+        samples.lastFrameAt = undefined
+        samples.heardSpeech = false
+        samples.pendingSilenceMs = 0
         stream = sourceStream
         context = new AudioContext()
         const analyser = context.createAnalyser()
@@ -47,11 +51,12 @@ export function PresentationVoiceMonitor({ samples }: { samples: VoiceSamples })
   return null
 }
 
-export function PresentationFeedback({ transcript, slides, voice, language }: {
+export function PresentationFeedback({ transcript, slides, voice, language, showContent = true }: {
   transcript: string
   slides: string[]
   voice: VoiceSamples
   language: Language
+  showContent?: boolean
 }) {
   const ar = language === 'ar'
   const words = transcript.match(/[\p{L}\p{N}]+/gu)?.length ?? 0
@@ -61,10 +66,12 @@ export function PresentationFeedback({ transcript, slides, voice, language }: {
   const firstGap = coverage.find((slide) => !slide.covered)
   const example = /على سبيل المثال|مثلا|مثلًا|for example|for instance/iu.test(transcript)
   const pitch = summarizePitch(voice)
+  const delivery = summarizeDelivery(voice, transcript)
   const strong = words >= 15 && example && (!coverage.length || covered.length >= Math.ceil(coverage.length / 2))
   return (
     <section className="mt-4 space-y-3 border-t border-slate-200 pt-4 text-sm">
-      <h3 className="text-base font-semibold">{ar ? 'تقييم شرح العرض' : 'Presentation explanation review'}</h3>
+      {showContent && <>
+      <h3 className="text-base font-semibold">{ar ? 'تقييم المحتوى والشرح (محلي)' : 'Content and explanation (local)'}</h3>
       {words < 15 ? (
         <p>{ar ? 'النص قصير للحكم على الشرح. اشرح الفكرة وادعمها بمثال.' : 'The transcript is too short to assess the explanation. Explain the idea and support it with an example.'}</p>
       ) : coverageUnclear ? (
@@ -81,12 +88,21 @@ export function PresentationFeedback({ transcript, slides, voice, language }: {
       )}
       {coverageUnclear && words > 0 && <p className="text-slate-500">{ar ? 'اختلاف لغة الشرائح عن التفريغ أو كتابة المصطلحات بتهجئة مختلفة ممكن يمنع المطابقة.' : 'Different languages or spellings in slides and speech can prevent keyword matching.'}</p>}
       {!coverageUnclear && <p className="text-slate-500">{ar ? 'المؤشرات تقديرية وتعتمد على النص المتاح وتطابق المصطلحات.' : 'Estimates use the available transcript and keyword overlap.'}</p>}
-      <h3 className="text-base font-semibold">{ar ? 'تنويع نبرة الصوت' : 'Vocal pitch variation'}</h3>
-      <p>{pitch === null
-        ? (ar ? 'لا توجد عينات صوت واضحة كفاية لقياس تنويع النبرة.' : 'There are too few clear audio samples to estimate pitch variation.')
-        : pitch < 2.5
-          ? (ar ? 'تغيّر طبقة الصوت كان محدودًا. جرّب تمييز الكلمات المهمة بتنويع النبرة.' : 'Pitch variation was limited. Try varying your pitch to emphasize key words.')
-          : (ar ? 'ظهر تنوّع في طبقة الصوت أثناء الشرح.' : 'Your pitch varied across the sampled speech.')}</p>
+      </>}
+      <h3 className="text-base font-semibold">{ar ? 'تحليل الصوت والإلقاء' : 'Voice and delivery analysis'}</h3>
+      <div className="grid grid-cols-2 gap-3">
+        {[
+          { label: ar ? 'سرعة الكلام' : 'Speaking pace', value: delivery.words_per_minute, detail: ar ? 'كلمة / دقيقة' : 'words / minute' },
+          { label: ar ? 'الكلمات الحشوية المحتملة' : 'Possible filler words', value: delivery.possible_fillers, detail: ar ? 'مثل: أمم، يعني' : 'e.g. um, uh' },
+          { label: ar ? 'فترات الصمت الطويلة' : 'Long pauses', value: delivery.long_pauses, detail: ar ? 'مرات (ثانيتان فأكثر)' : 'times (2 seconds or more)' },
+          { label: ar ? 'تنوع نبرة الصوت' : 'Pitch variation', value: pitch === null ? null : pitch < 2.5 ? (ar ? 'محدود' : 'Limited') : pitch < 6 ? (ar ? 'متوسط' : 'Moderate') : (ar ? 'متنوع' : 'Varied'), detail: ar ? 'تغيّر طبقة الصوت' : 'Pitch variation' },
+        ].map(metric => <div key={metric.label} className="rounded-xl bg-[#F0F4FA] p-4 text-[#142B49]">
+          <p className="text-sm text-slate-600">{metric.label}</p>
+          <p className="my-3 text-2xl font-bold">{metric.value ?? '—'}</p>
+          <p className="text-xs text-slate-500">{metric.value === null ? (ar ? 'بيانات غير كافية' : 'Insufficient data') : metric.detail}</p>
+        </div>)}
+      </div>
+      <p className="text-xs text-slate-500">{ar ? 'مؤشرات تقديرية؛ قد تؤثر الضوضاء ودقة التفريغ عليها، وقد تكون بعض كلمات الحشو ذات معنى.' : 'Estimates depend on noise and transcription accuracy; some possible fillers may be meaningful.'}</p>
     </section>
   )
 }

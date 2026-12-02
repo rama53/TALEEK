@@ -19,7 +19,7 @@ export function emptyCameraSamples(): CameraSamples {
   return { total: 0, visible: 0, turnedFrames: 0, sideTurns: 0, bodySamples: 0, shouldersVisible: 0, handsVisible: 0, speakingHandSamples: 0, speakingGestures: 0, tiltedFrames: 0, sustainedTilts: 0, lastWrists: [undefined, undefined], lastGestureAt: -Infinity }
 }
 
-export function sampleCameraFrame(samples: CameraSamples, face: FacePoint[] | undefined) {
+export function sampleCameraFrame(samples: CameraSamples, face: FacePoint[] | undefined, aspect = 1) {
   const nose = face?.[1]
   const leftEye = face?.[33]
   const rightEye = face?.[263]
@@ -29,7 +29,7 @@ export function sampleCameraFrame(samples: CameraSamples, face: FacePoint[] | un
   const withinFrame = [nose, leftEye, rightEye].every((point) =>
     point && point.x >= 0.02 && point.x <= 0.98 && point.y >= 0.02 && point.y <= 0.98
   )
-  if (!nose || !leftEye || !rightEye || !withinFrame || width < 0.075) {
+  if (!nose || !leftEye || !rightEye || !withinFrame || width < 0.075 / Math.max(1, aspect)) {
     samples.turnedFrames = 0
     return
   }
@@ -46,7 +46,7 @@ export function resetBodyTracking(samples: CameraSamples) {
   samples.lastWrists = [undefined, undefined]
 }
 
-export function sampleBodyFrame(samples: CameraSamples, pose?: (FacePoint & { visibility?: number })[], speaking = false, now = 0) {
+export function sampleBodyFrame(samples: CameraSamples, pose?: (FacePoint & { visibility?: number })[], speaking = false, now = 0, aspect = 1) {
   function inFrame(index: number) {
     const point = pose?.[index]
     if (point && (point.visibility ?? 0) >= 0.55 &&
@@ -63,8 +63,8 @@ export function sampleBodyFrame(samples: CameraSamples, pose?: (FacePoint & { vi
     return
   }
   samples.shouldersVisible++
-  const width = Math.hypot(right.x - left.x, right.y - left.y)
-  if (width < 0.08) {
+  const width = Math.hypot((right.x - left.x) * aspect, right.y - left.y)
+  if (width < 0.08 * Math.max(1, aspect)) {
     resetBodyTracking(samples)
     return
   }
@@ -75,7 +75,7 @@ export function sampleBodyFrame(samples: CameraSamples, pose?: (FacePoint & { vi
 
   const center = { x: (left.x + right.x) / 2, y: (left.y + right.y) / 2 }
   const [leftWrist, rightWrist] = wrists.map((point) => point && ({
-    x: (point.x - center.x) / width,
+    x: (point.x - center.x) * aspect / width,
     y: (point.y - center.y) / width,
   }))
   const previous = samples.lastWrists
@@ -92,4 +92,20 @@ export function sampleBodyFrame(samples: CameraSamples, pose?: (FacePoint & { vi
     samples.speakingGestures++
     samples.lastGestureAt = now
   }
+}
+
+/** Only aggregate observations, never frames, landmarks or biometric identifiers. */
+export function cameraCoachingEvidence(samples: CameraSamples, isInterview: boolean): string {
+  const face = samples.total >= 8 && samples.visible >= 8 && samples.visible / samples.total >= 0.6
+  const body = !isInterview && samples.bodySamples >= 8 && samples.shouldersVisible >= 8 && samples.shouldersVisible / samples.bodySamples >= 0.6
+  const hands = body && samples.speakingHandSamples >= 6 && samples.handsVisible / samples.bodySamples >= 0.33
+  return JSON.stringify({
+    face_detection: !face ? 'insufficient' : samples.visible / samples.total >= 0.8 ? 'mostly_visible' : 'variable',
+    sustained_head_turns: face ? samples.sideTurns : null,
+    ...(isInterview ? {} : {
+      shoulders: body ? 'mostly_detected' : 'insufficient',
+      sustained_shoulder_tilts: body ? samples.sustainedTilts : null,
+      speech_hand_movements: hands ? samples.speakingGestures : null,
+    }),
+  })
 }
