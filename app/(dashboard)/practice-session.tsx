@@ -285,7 +285,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
     try {
       if (accessToken && remoteSessionId.current) await savePracticeEnd(accessToken, remoteSessionId.current)
     } catch {
-      setFinishError(language === 'ar' ? 'تعذّر حفظ وقت النهاية. اضغطي «إنهاء التدريب» مرة ثانية.' : 'Could not save the end time. Select End practice to retry.')
+      setFinishError(language === 'ar' ? 'تعذّر حفظ وقت النهاية. يمكن إعادة المحاولة عبر «إنهاء التدريب».' : 'Could not save the end time. Select End practice to retry.')
       return
     } finally {
       finishing.current = false
@@ -489,7 +489,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
         remoteSessionId.current = await savePracticeStart(accessToken, isInterview ? 'interview' : 'presentation')
       } catch {
         setStartError(language === 'ar'
-          ? 'تعذّر حفظ الجلسة. تأكدي أن السيرفر شغّال وحاولي مرة ثانية.'
+          ? 'تعذّر حفظ الجلسة. يرجى التحقق من تشغيل الخادم وإعادة المحاولة.'
           : 'Could not save the session. Check that the API is running and try again.')
         return
       } finally {
@@ -527,7 +527,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
       try {
         remoteSessionId.current = await savePracticeStart(accessToken, 'presentation')
       } catch {
-        setFinishError(language === 'ar' ? 'تعذّر حفظ جلسة جديدة. حاولي مرة ثانية.' : 'Could not save a new session. Try again.')
+        setFinishError(language === 'ar' ? 'تعذّر حفظ جلسة جديدة. يمكن إعادة المحاولة.' : 'Could not save a new session. Try again.')
         return
       } finally {
         savingStart.current = false
@@ -678,8 +678,8 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
               </button>
             )}
             <button type="button" onClick={finish} className="flex items-center gap-2 rounded-2xl bg-[#c65b40] px-3 py-3 text-xs font-semibold hover:bg-[#ad4931]"><Square size={16} fill="currentColor"/> {text.finish}</button>
-            {recordingState === 'starting' && <p role="status" className="basis-full text-center text-xs">{ar ? 'اختاري تبويب طليق وفعّلي مشاركة صوت التبويب.' : 'Choose the Taleeq tab and share tab audio.'}</p>}
-            {recordingState === 'error' && <p role="alert" className="basis-full text-center text-xs">{ar ? 'تعذّر التسجيل. اختاري تبويب طليق واسمحي بالمايك.' : 'Recording failed. Choose the Taleeq tab and allow the microphone.'}</p>}
+            {recordingState === 'starting' && <p role="status" className="basis-full text-center text-xs">{ar ? 'يُرجى اختيار تبويب طليق وتفعيل مشاركة صوته.' : 'Choose the Taleeq tab and share tab audio.'}</p>}
+            {recordingState === 'error' && <p role="alert" className="basis-full text-center text-xs">{ar ? 'تعذّر التسجيل. يُرجى اختيار تبويب طليق والسماح باستخدام الميكروفون.' : 'Recording failed. Choose the Taleeq tab and allow the microphone.'}</p>}
           </div>
           {finishError && <p role="alert" className="mt-2 text-center text-sm text-white">{finishError}</p>}
         </footer>
@@ -759,7 +759,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
                   {ar ? 'تحليل السيرة الذاتية (ATS)' : 'Review your CV (ATS)'}
                 </Button>
                 <p id="cv-review-send-note" className="mt-2 text-xs text-slate-200">
-                  {ar ? 'بنرسل نص السيرة وبيانات الوظيفة إلى Groq للتحليل.' : 'CV text and job details are sent to Groq for analysis.'}
+                  {ar ? 'يُرسل نص السيرة إلى Groq للتحليل.' : 'CV text is sent to Groq for analysis.'}
                 </p>
               </div>
             )}
@@ -793,7 +793,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
                 <p className="mt-2 text-sm">{aiFeedback.summary}</p>
               </div>
               <Button type="button" variant="outline" onClick={onViewAnalysis} className="shrink-0 sm:self-start">
-                {ar ? 'شوفي تطوّر درجاتك' : 'View score progress'}
+                {ar ? 'عرض تطوّر الدرجات' : 'View score progress'}
               </Button>
             </div>
             <p className="text-xs text-slate-600">{ar ? 'تقدير تدريبي لجودة الإجابات، وليس قرار توظيف.' : 'Practice estimate of answer quality, not a hiring decision.'}</p>
@@ -1004,8 +1004,6 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
       <CvReview
         language={language}
         initialCv={cvText}
-        initialRole={interview?.jobTitle ?? ''}
-        initialJobDescription={interview?.jobDescription ?? ''}
         accessToken={accessToken}
         onBack={() => {
           setReviewingCv(false)

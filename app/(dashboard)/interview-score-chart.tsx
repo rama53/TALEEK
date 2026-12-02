@@ -39,7 +39,7 @@ export function InterviewScoreChart({ points, language, unavailable }: {
         <p className="mt-4 rounded-xl border border-dashed border-border px-4 py-5 text-sm text-muted-foreground">
           {unavailable
             ? (ar ? 'بتظهر الدرجات لما يتحمّل سجل الجلسات.' : 'Scores appear once your session history loads.')
-            : (ar ? 'أكملي مقابلة واستني ينحفظ التقييم حتى تظهر أول درجة.' : 'Finish an interview and wait for the evaluation to be saved to see your first score.')}
+            : (ar ? 'تظهر أول درجة بعد إكمال المقابلة وحفظ تقييمها.' : 'Finish an interview and wait for the evaluation to be saved to see your first score.')}
         </p>
       ) : (
         <>

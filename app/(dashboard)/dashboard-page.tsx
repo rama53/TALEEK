@@ -32,7 +32,7 @@ export function DashboardPage({ account, onSignOut }: { account: SignedInAccount
   const historyMessage = historyStatus === 'loading'
     ? (ar ? 'جارٍ تحميل الجلسات…' : 'Loading sessions…')
     : historyStatus === 'error'
-      ? (ar ? 'تعذّر تحميل الجلسات. حاولي تحديث الصفحة.' : 'Could not load sessions. Refresh the page to try again.')
+      ? (ar ? 'تعذّر تحميل الجلسات. يمكن تحديث الصفحة لإعادة المحاولة.' : 'Could not load sessions. Refresh the page to try again.')
       : undefined
 
   useEffect(() => {
