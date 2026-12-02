@@ -16,6 +16,7 @@ import { questionFromSlides, summarizeDelivery, type VoiceSamples } from '@/lib/
 import { AudienceQuestion } from './audience-question'
 import { CameraFeedback, CameraFeedbackReport } from './camera-feedback'
 import { cameraCoachingEvidence, emptyCameraSamples, type CameraSamples } from '@/lib/camera-feedback'
+import { CvReview } from './cv-review'
 import { InterviewDocument } from './interview-document'
 import { readPresentationSlides } from '@/lib/practice-files'
 import { PracticeAnalysis } from './practice-analysis'
@@ -840,6 +841,7 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
               </div>
             </details>
           ))}</>}
+          {isInterview && cvText.trim() && <CvReview cv={cvText} role={interview?.jobTitle ?? ''} job={interview?.jobDescription ?? ''} language={language} token={accessToken} />}
           <details className="rounded-xl bg-white p-4"><summary className="cursor-pointer font-semibold">{ar ? 'عرض نص التدريب' : 'View practice transcript'}</summary><PracticeAnalysis presentationTopic={presentationTopic} previousAttempt={previousAttempt} speech={isInterview ? { ...speech, transcript: interviewReportTranscript, setTranscript: value => setInterviewTranscriptEdit(typeof value === 'function' ? value(interviewReportTranscript) : value) } : speech} language={language} mode={isInterview ? 'personal' : 'presentation'} running={false} /></details>
           <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
             {accessToken && remoteSessionId.current && !speech.busy && (

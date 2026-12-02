@@ -24,7 +24,7 @@ export function InterviewDocument({ kind, language, onText, onLoading }: {
     if (kind === 'cv') onText('')
     if (!file) return
     try {
-      const text = await readPracticeDocument(file, 4000)
+      const text = await readPracticeDocument(file, kind === 'cv' ? 16000 : 4000)
       if (id !== request.current) return
       if (!text) {
         setMessage(ar ? 'ما قدرنا نقرأ نص من الملف. إذا كان صورة، يمكن استخدام نسخة فيها نص قابل للتحديد.' : 'No text could be read. For scanned documents, choose a copy with selectable text.')
@@ -48,6 +48,7 @@ export function InterviewDocument({ kind, language, onText, onLoading }: {
         {label}
         <input type="file" accept=".pdf,.docx" className="mt-1.5 block w-full rounded-md border border-input bg-background p-2 text-sm" onChange={(event) => void loadFile(event.target.files?.[0])} />
       </label>
+      {kind === 'cv' && <p className="mt-1 text-xs text-slate-600">{ar ? 'بإرفاق السيرة، يُرسل النص المستخرج منها إلى Groq لمراجعتها بعد المقابلة.' : 'Attaching a CV sends its extracted text to Groq for review after the interview.'}</p>}
       {message && <p role="status" className="mt-1 text-sm text-muted-foreground">{message}</p>}
     </div>
   )
