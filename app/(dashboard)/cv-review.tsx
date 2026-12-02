@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRight, FileText, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { readPracticeDocument } from '@/lib/practice-files'
@@ -18,6 +18,8 @@ const criteria = {
   skills: { ar: 'وضوح المهارات والخبرات', en: 'Clarity of skills and experience' },
   accomplishments: { ar: 'وضوح الإنجازات وأثرها', en: 'Evidence of accomplishments' },
 } as const
+
+type ReviewSource = { cv: string; role: string; jobDescription: string }
 
 type CvReviewResult = {
   readiness_score: number
@@ -104,6 +106,8 @@ export function CvReview({ language, initialCv, initialRole, initialJobDescripti
   const [fileMessage, setFileMessage] = useState('')
   const [reading, setReading] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [needsReview, setNeedsReview] = useState(false)
+  const initialReview = useRef<ReviewSource | null>({ cv, role, jobDescription })
   const activeRequest = useRef<AbortController | null>(null)
   const fileRead = useRef(0)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -121,44 +125,13 @@ export function CvReview({ language, initialCv, initialRole, initialJobDescripti
     if (result) resultHeading.current?.focus()
   }, [result])
 
-  async function loadFile(file: File) {
-    const version = ++fileRead.current
-    setReading(true)
-    setFileMessage(ar ? 'جارٍ قراءة الملف…' : 'Reading the file…')
-    try {
-      if (file.size > fileLimit) throw new Error('size')
-      const extracted = /\.txt$/i.test(file.name) ? await file.text() : await readPracticeDocument(file, cvLimit + 1)
-      if (version !== fileRead.current) return
-      if (!extracted.trim()) {
-        setFileMessage(ar ? 'ما قدرنا نقرأ نص من الملف. الصقي النص أو اختاري ملف فيه نص قابل للتحديد.' : 'The file contained no readable text. Paste the text or choose a document with selectable text.')
-        return
-      }
-      setCv(extracted.trim().slice(0, cvLimit))
-      setError('')
-      setResult(null)
-      setFileMessage(extracted.length > cvLimit
-        ? (ar ? 'النص طويل. أضفنا أول ١٦٬٠٠٠ حرف، وبإمكانك تختاري الأجزاء الأهم.' : 'The text is long. The first 16,000 characters were added. You can select the most relevant sections.')
-        : (ar ? 'أضفنا النص للحقل. راجعيه قبل ما تطلبي التحليل.' : 'The text is in the field below. Review it before requesting analysis.'))
-    } catch {
-      if (version === fileRead.current) {
-        setFileMessage(ar ? 'تعذّرت قراءة الملف. جرّبي PDF أو DOCX أو TXT بحجم حتى ١٢ ميغابايت.' : 'The file could not be read. Try a PDF, DOCX, or TXT up to 12 MB.')
-      }
-    } finally {
-      if (version === fileRead.current) setReading(false)
-    }
-  }
-
-  async function analyze(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!api || !accessToken || activeRequest.current || reading) return
-    if (!cv.trim()) {
-      setError(ar ? 'الصقي نص السيرة الذاتية أو ارفعي ملف أولًا.' : 'Paste your CV text or upload a file first.')
-      return
-    }
+  const requestReview = useCallback(async (source: ReviewSource) => {
+    if (!api || !accessToken || activeRequest.current || !source.cv.trim()) return
 
     const controller = new AbortController()
     activeRequest.current = controller
     setLoading(true)
+    setNeedsReview(false)
     setError('')
     setResult(null)
     try {
@@ -166,7 +139,7 @@ export function CvReview({ language, initialCv, initialRole, initialJobDescripti
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60000)]),
-        body: JSON.stringify({ cv: cv.trim(), role: role.trim(), job_description: jobDescription.trim(), language }),
+        body: JSON.stringify({ cv: source.cv.trim(), role: source.role.trim(), job_description: source.jobDescription.trim(), language }),
       })
       if (controller.signal.aborted) return
       if (!response.ok) {
@@ -188,9 +161,47 @@ export function CvReview({ language, initialCv, initialRole, initialJobDescripti
         setLoading(false)
       }
     }
+  }, [accessToken, ar, language])
+
+  useEffect(() => {
+    // Cancel the scheduled request if React immediately cleans up this mount.
+    const timer = window.setTimeout(() => {
+      const source = initialReview.current
+      initialReview.current = null
+      if (source) void requestReview(source)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [requestReview])
+
+  async function loadFile(file: File) {
+    const version = ++fileRead.current
+    setReading(true)
+    setFileMessage(ar ? 'جارٍ قراءة الملف…' : 'Reading the file…')
+    try {
+      if (file.size > fileLimit) throw new Error('size')
+      const extracted = /\.txt$/i.test(file.name) ? await file.text() : await readPracticeDocument(file, cvLimit + 1)
+      if (version !== fileRead.current) return
+      if (!extracted.trim()) {
+        setFileMessage(ar ? 'ما قدرنا نقرأ نص من الملف. الصقي النص أو اختاري ملف فيه نص قابل للتحديد.' : 'The file contained no readable text. Paste the text or choose a document with selectable text.')
+        return
+      }
+      const fileCv = extracted.trim().slice(0, cvLimit)
+      setCv(fileCv)
+      setFileMessage(extracted.length > cvLimit
+        ? (ar ? 'التحليل مبني على أول ١٦٬٠٠٠ حرف من الملف.' : 'The review uses the first 16,000 characters of the file.')
+        : '')
+      void requestReview({ cv: fileCv, role, jobDescription })
+    } catch {
+      if (version === fileRead.current) {
+        setFileMessage(ar ? 'تعذّرت قراءة الملف. جرّبي PDF أو DOCX أو TXT بحجم حتى ١٢ ميغابايت.' : 'The file could not be read. Try a PDF, DOCX, or TXT up to 12 MB.')
+      }
+    } finally {
+      if (version === fileRead.current) setReading(false)
+    }
   }
 
   const unavailable = !api || !accessToken
+  const canSubmit = Boolean(cv.trim() && (needsReview || error))
   const noMatch = jobDescription.trim()
     ? (ar ? 'ضيفي متطلبات واضحة من الإعلان حتى نقدر نقدّر المطابقة.' : 'Add specific requirements from the job description to estimate a match.')
     : (ar ? 'ضيفي وصف الوظيفة حتى تظهر درجة المطابقة.' : 'Add a job description to get a match score.')
@@ -214,20 +225,23 @@ export function CvReview({ language, initialCv, initialRole, initialJobDescripti
         </p>
       </header>
 
-      <form onSubmit={analyze} aria-describedby="cv-review-privacy">
-        <fieldset disabled={loading} className="grid gap-4 lg:grid-cols-2">
+      <form onSubmit={event => {
+        event.preventDefault()
+        if (canSubmit && !reading) void requestReview({ cv, role, jobDescription })
+      }}>
+        <fieldset disabled={loading || reading} className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-2xl border border-border p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label htmlFor="cv-review-text" className="font-semibold text-[#142b49]">{ar ? 'نص السيرة الذاتية' : 'CV text'}</label>
               <div className="relative inline-flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
                 <Upload aria-hidden="true" className="size-4" />
-                <span aria-hidden="true">{ar ? 'اختاري ملف' : 'Choose file'}</span>
+                <span aria-hidden="true">{ar ? 'اختاري ملف للتحليل' : 'Choose file to analyze'}</span>
                 <input
                   type="file"
                   accept=".pdf,.docx,.txt,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                  aria-label={ar ? 'اختاري ملف سيرة بصيغة PDF أو DOCX أو TXT' : 'Choose a PDF, DOCX, or TXT CV file'}
+                  aria-label={ar ? 'اختاري ملف PDF أو DOCX أو TXT لتحليله' : 'Choose a PDF, DOCX, or TXT CV file to analyze'}
                   className="absolute inset-0 w-full cursor-pointer opacity-0"
-                  disabled={reading}
+                  disabled={unavailable}
                   onChange={event => {
                     const file = event.currentTarget.files?.[0]
                     if (file) void loadFile(file)
@@ -237,10 +251,10 @@ export function CvReview({ language, initialCv, initialRole, initialJobDescripti
               </div>
             </div>
             <textarea
-              id="cv-review-text" value={cv} dir="auto" rows={9} maxLength={cvLimit} required disabled={reading}
+              id="cv-review-text" value={cv} dir="auto" rows={9} maxLength={cvLimit}
               placeholder={ar ? 'الصقي نص سيرتك أو اختاري ملف.' : 'Paste your CV text or choose a file.'}
               className={fieldClass}
-              onChange={event => { setCv(event.target.value); setResult(null); setError('') }}
+              onChange={event => { setCv(event.target.value); setResult(null); setError(''); setNeedsReview(true) }}
             />
             {fileMessage && <p role="status" className="mt-2 text-sm text-muted-foreground">{fileMessage}</p>}
           </div>
@@ -248,29 +262,26 @@ export function CvReview({ language, initialCv, initialRole, initialJobDescripti
             <label className="block text-sm font-semibold text-[#142b49]">
               {ar ? 'المسمّى الوظيفي (اختياري)' : 'Job title (optional)'}
               <input value={role} maxLength={roleLimit} dir="auto" className={fieldClass}
-                onChange={event => { setRole(event.target.value); setResult(null); setError('') }} />
+                onChange={event => { setRole(event.target.value); setResult(null); setError(''); setNeedsReview(true) }} />
             </label>
             <label className="block text-sm font-semibold text-[#142b49]">
               {ar ? 'وصف الوظيفة (اختياري)' : 'Job description (optional)'}
               <textarea value={jobDescription} maxLength={jobLimit} dir="auto" rows={6} className={fieldClass}
                 placeholder={ar ? 'الصقي المهارات والخبرات المطلوبة من الإعلان.' : 'Paste the skills and experience required in the job ad.'}
-                onChange={event => { setJobDescription(event.target.value); setResult(null); setError('') }} />
+                onChange={event => { setJobDescription(event.target.value); setResult(null); setError(''); setNeedsReview(true) }} />
             </label>
           </div>
         </fieldset>
-        <div className="mt-4 rounded-xl border border-[#e3d7c7] bg-[#fbf6ed] p-4">
-          <p id="cv-review-privacy" className="text-sm leading-relaxed text-[#553924]">
-            {ar ? 'عند طلب التحليل، بنرسل النص المدخل إلى Groq.' : 'When you request analysis, the entered text is sent to Groq.'}
-          </p>
-          {unavailable && <p className="mt-2 text-sm text-muted-foreground">
-            {ar ? 'التحليل يحتاج تسجيل الدخول واتصال بخدمة التحليل.' : 'The review needs a signed-in account and a connection to the review service.'}
-          </p>}
-          <Button type="submit" disabled={unavailable || loading || reading} className="mt-3 bg-[#193654] text-white hover:bg-[#274d70]">
-            {ar ? 'حلّلي السيرة' : 'Analyze my CV'}
+        {unavailable && <p className="mt-3 text-sm text-muted-foreground">
+          {ar ? 'التحليل يحتاج تسجيل الدخول واتصال بخدمة التحليل.' : 'The review needs a signed-in account and a connection to the review service.'}
+        </p>}
+        {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
+        {canSubmit && !loading && (
+          <Button type="submit" disabled={unavailable || reading} className="mt-3 bg-[#193654] text-white hover:bg-[#274d70]">
+            {error ? (ar ? 'جرّبي مرة ثانية' : 'Try again') : (ar ? 'حلّلي النص المعدّل' : 'Analyze edited text')}
           </Button>
-          {loading && <p role="status" className="mt-2 text-sm text-muted-foreground">{ar ? 'جارٍ تحليل السيرة الذاتية…' : 'Analyzing your CV…'}</p>}
-          {error && <p role="alert" className="mt-2 text-sm text-red-800">{error}</p>}
-        </div>
+        )}
+        {loading && <p role="status" className="mt-3 text-sm text-muted-foreground">{ar ? 'جارٍ تحليل السيرة الذاتية…' : 'Analyzing your CV…'}</p>}
       </form>
 
       {result && (

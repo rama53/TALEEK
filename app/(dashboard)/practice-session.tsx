@@ -747,15 +747,21 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
             <p className="mt-2 text-sm text-slate-200">{isInterview ? interview?.jobTitle : presentationTopic || practice.running}</p>
             <p className="mt-4 border-t border-white/20 pt-3 text-sm text-slate-200">{ar ? 'ملاحظات مبنية على النص وعينات الكاميرا المتاحة، وليست تقييمًا مهنيًا نهائيًا.' : 'Feedback is based on available transcript and camera samples, not a definitive professional assessment.'}</p>
             {isInterview && (
-              <Button
-                ref={cvReviewTrigger}
-                type="button"
-                className="mt-4 min-h-10 gap-2 bg-white px-3 text-[#142B49] hover:bg-[#F0F4FA]"
-                onClick={() => setReviewingCv(true)}
-              >
-                <FileText aria-hidden="true" className="size-4" />
-                {ar ? 'تحليل السيرة الذاتية (ATS)' : 'Review your CV (ATS)'}
-              </Button>
+              <div className="mt-4">
+                <Button
+                  ref={cvReviewTrigger}
+                  type="button"
+                  aria-describedby="cv-review-send-note"
+                  className="min-h-10 gap-2 bg-white px-3 text-[#142B49] hover:bg-[#F0F4FA]"
+                  onClick={() => setReviewingCv(true)}
+                >
+                  <FileText aria-hidden="true" className="size-4" />
+                  {ar ? 'تحليل السيرة الذاتية (ATS)' : 'Review your CV (ATS)'}
+                </Button>
+                <p id="cv-review-send-note" className="mt-2 text-xs text-slate-200">
+                  {ar ? 'بنرسل نص السيرة وبيانات الوظيفة إلى Groq للتحليل.' : 'CV text and job details are sent to Groq for analysis.'}
+                </p>
+              </div>
             )}
           </div>
           <div className="grid grid-cols-3 gap-2 sm:gap-4">{stats.map((stat, i) => <div key={stat.label} className={`rounded-xl p-3 sm:p-5 ${colors[i]}`}><svg className="mb-3 h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{i === 0 ? <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></> : i === 1 ? <><rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3"/></> : <path d="M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4"/>}</svg><p className="text-3xl font-bold tabular-nums text-[#182D43] text-start" dir="ltr">{stat.value}</p><p className="mt-2 text-xs font-medium">{stat.label}</p></div>)}</div>
