@@ -51,6 +51,7 @@ const errorCopy: Record<number, Record<Language, string>> = {
   403: { ar: 'سجّلي الدخول من جديد لتكمّلي التحليل.', en: 'Sign in again to continue the review.' },
   422: { ar: 'راجعي نص السيرة والحقول وحاولي مرة ثانية.', en: 'Check the CV text and fields, then try again.' },
   429: { ar: 'في ضغط على خدمة التحليل. جرّبي مرة ثانية بعد شوي.', en: 'The review service is busy. Try again in a moment.' },
+  502: { ar: 'ما وصلتنا نتيجة كاملة من خدمة التحليل. جرّبي مرة ثانية.', en: 'The review service did not return a complete result. Try again.' },
   503: { ar: 'خدمة تحليل السيرة غير متاحة حاليًا.', en: 'The CV review service is unavailable right now.' },
 }
 
@@ -259,7 +260,7 @@ export function CvReview({ language, initialCv, initialRole, initialJobDescripti
         </fieldset>
         <div className="mt-4 rounded-xl border border-[#e3d7c7] bg-[#fbf6ed] p-4">
           <p id="cv-review-privacy" className="text-sm leading-relaxed text-[#553924]">
-            {ar ? 'لما تضغطي على التحليل، بنرسل النص الموجود في الحقول إلى Groq. بتقدري تشيلي رقم الهاتف والإيميل وأي معلومات خاصة قبل الإرسال.' : 'Requesting a review sends the text in these fields to Groq. You can remove your phone number, email, and other private information before submitting.'}
+            {ar ? 'عند طلب التحليل، بنرسل النص المدخل إلى Groq.' : 'When you request analysis, the entered text is sent to Groq.'}
           </p>
           {unavailable && <p className="mt-2 text-sm text-muted-foreground">
             {ar ? 'التحليل يحتاج تسجيل الدخول واتصال بخدمة التحليل.' : 'The review needs a signed-in account and a connection to the review service.'}

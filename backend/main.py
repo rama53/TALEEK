@@ -10,7 +10,7 @@ from uuid import UUID
 from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 app = FastAPI(title="Taleeq API")
 
@@ -265,14 +265,27 @@ def groq_completion(
     *,
     response_model: type[BaseModel] | None = None,
     model: str | None = None,
+    strict_schema: bool = False,
 ) -> str:
     from groq import Groq, APIError
     feedback = response_model is not None
     if model is None:
         model = os.getenv("GROQ_FEEDBACK_MODEL", "openai/gpt-oss-120b") if feedback else os.getenv("GROQ_QUESTION_MODEL", "openai/gpt-oss-20b")
-    options = {"response_format": {"type": "json_object"}} if feedback else {}
+    options = {}
     if response_model is not None:
-        instructions += "\nReturn exactly one JSON object matching this JSON schema. Do not omit any required field. summary must be a string. All scores must be integers or null where allowed.\n" + json.dumps(response_model.model_json_schema())
+        schema = response_model.model_json_schema()
+        if strict_schema:
+            options["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": response_model.__name__, "strict": True, "schema": schema},
+            }
+        else:
+            options["response_format"] = {"type": "json_object"}
+            instructions += (
+                "\nReturn exactly one JSON object matching this JSON schema. Do not omit any required field. "
+                "Summary must be a string. All scores must be integers or null where allowed.\n"
+                + json.dumps(schema)
+            )
     try:
         with Groq(api_key=os.environ["GROQ_API_KEY"], timeout=40 if feedback else 15, max_retries=0) as client:
             result = client.chat.completions.create(
@@ -668,17 +681,24 @@ CVNote = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, m
 
 
 class CVReviewCriteria(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     structure: CVScore
     skills: CVScore
     accomplishments: CVScore
 
 
-class CVReviewAnalysis(BaseModel):
-    match_score: CVScore | None
+class CVReviewFeedback(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     summary: CVNote
     criteria: CVReviewCriteria
     strengths: list[CVNote] = Field(max_length=6)
     improvements: list[CVNote] = Field(max_length=6)
+
+
+class CVReviewAnalysis(CVReviewFeedback):
+    match_score: CVScore | None
     matched_requirements: list[CVNote] = Field(max_length=6)
     missing_requirements: list[CVNote] = Field(max_length=6)
 
@@ -708,33 +728,48 @@ def review_cv(
         "skills for clearly stated skills and tools supported by the CV text; "
         "accomplishments for specific actions, scope, examples and outcomes. "
         "Ground strengths and improvements in the CV. Suggest adding evidence only when accurate, without made-up numbers. "
-        "If the job description states concrete requirements, compare the CV text against them, accepting equivalent terminology. "
-        "Return match_score as an estimate of the percentage of job requirements evidenced in the CV, "
-        "and summarize up to six distinct matched and six distinct unevidenced requirements. "
-        "Missing evidence means the CV does not show a requirement, not that the person lacks it. "
-        "When there are no concrete requirements, including when only a job title is supplied, return a null match_score "
-        "and empty requirement lists. Use at most six concise entries per list and keep each message under 500 characters."
+        "Use at most six concise entries per list and keep each message under 500 characters."
     )
+    model = os.getenv("GROQ_CV_REVIEW_MODEL", "openai/gpt-oss-20b")
+    response_model = CVReviewFeedback
+    if data.job_description:
+        response_model = CVReviewAnalysis
+        instructions += (
+            " Compare the CV against concrete requirements in the job description, accepting equivalent terminology. "
+            "Return match_score as an estimate of the percentage of requirements evidenced in the CV. "
+            "List up to six distinct matched and six distinct unevidenced requirements. "
+            "Missing evidence means the CV does not show a requirement. "
+            "If there are no concrete requirements, return a null match_score and empty requirement lists."
+        )
+
     try:
-        review = CVReviewAnalysis.model_validate_json(
+        review = response_model.model_validate_json(
             groq_completion(
                 instructions,
                 data.model_dump_json(),
-                response_model=CVReviewAnalysis,
-                model=os.getenv("GROQ_CV_REVIEW_MODEL", "openai/gpt-oss-20b"),
+                response_model=response_model,
+                model=model,
+                strict_schema=model in {"openai/gpt-oss-20b", "openai/gpt-oss-120b"},
             )
         )
+    except ValidationError as error:
+        error_types = sorted({
+            item["type"] for item in error.errors(include_input=False, include_context=False)
+        })
+        print(f"Groq CV review response validation failed: {', '.join(error_types)}", flush=True)
+        raise HTTPException(502, "Incomplete CV review response") from error
     except (ValueError, IndexError, TypeError, AttributeError) as error:
+        if getattr(error.__cause__, "status_code", None) == 429:
+            raise HTTPException(429, "CV review service rate limit reached") from error
         print(f"Groq CV review failed: {type(error).__name__}", flush=True)
         raise HTTPException(502, "CV review service unavailable") from error
 
-    if not data.job_description or review.match_score is None or not (
+    result = review.model_dump()
+    if not isinstance(review, CVReviewAnalysis) or review.match_score is None or not (
         review.matched_requirements or review.missing_requirements
     ):
-        review.match_score = None
-        review.matched_requirements = []
-        review.missing_requirements = []
+        result.update(match_score=None, matched_requirements=[], missing_requirements=[])
 
     criteria = review.criteria
     readiness_score = round((criteria.structure + criteria.skills + criteria.accomplishments) / 3)
-    return CVReviewOutput(readiness_score=readiness_score, **review.model_dump())
+    return CVReviewOutput(readiness_score=readiness_score, **result)
