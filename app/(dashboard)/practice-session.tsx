@@ -5,7 +5,7 @@ import { savePracticeEnd, savePracticeStart } from '@/lib/practice-session-api'
 import { SaveSessionFeedback } from './session-recording'
 import { usePracticeRecording } from './use-practice-recording'
 import { createPortal } from 'react-dom'
-import { Pause, Play, Maximize, Minimize, X, Square, Mic, MicOff, Video, VideoOff, Presentation, Volume2, VolumeX } from 'lucide-react'
+import { Pause, Play, Maximize, Minimize, X, Square, Mic, MicOff, Video, VideoOff, Presentation, Volume2, VolumeX, FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { usePracticeTranscript } from './use-practice-transcript'
 import { questionsFromJobDescription } from '@/lib/job-interview'
@@ -19,6 +19,7 @@ import { cameraCoachingEvidence, emptyCameraSamples, type CameraSamples } from '
 import { InterviewDocument } from './interview-document'
 import { readPresentationSlides } from '@/lib/practice-files'
 import { PracticeAnalysis } from './practice-analysis'
+import { CvReview } from './cv-review'
 import type { DashboardCopy, Language } from './copy'
 import type { InterviewType } from './recent-sessions'
 
@@ -131,6 +132,8 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
   const [slideStatus, setSlideStatus] = useState<'idle' | 'loading' | 'error'>('idle')
   const [jobDescriptionDraft, setJobDescriptionDraft] = useState('')
   const [cvText, setCvText] = useState('')
+  const [reviewingCv, setReviewingCv] = useState(false)
+  const cvReviewTrigger = useRef<HTMLButtonElement>(null)
   const [readingJobFile, setReadingJobFile] = useState(false)
   const [readingCvFile, setReadingCvFile] = useState(false)
   const [mediaError, setMediaError] = useState(false)
@@ -692,8 +695,8 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
     )
   }
 
-  return (
-    <section id="practice-session" aria-labelledby="practice-session-heading" className="rounded-2xl border border-border bg-card p-5 sm:p-7">
+  return <>
+    <section id="practice-session" aria-labelledby="practice-session-heading" hidden={reviewingCv} className="rounded-2xl border border-border bg-card p-5 sm:p-7">
       <h1 ref={heading} tabIndex={-1} id="practice-session-heading" className="text-2xl font-semibold tracking-tight">
         {session.phase === 'finished' ? (language === 'ar' ? 'رحلة تطوّرك تبدأ هنا' : 'Your growth starts here') : session.phase === 'ready' ? (isInterview ? (language === 'ar' ? 'لنستعد لمقابلتك القادمة' : 'Prepare for your next interview') : practice.setup) : practice.running}
       </h1>
@@ -743,6 +746,17 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
             <h2 className="mt-2 text-2xl font-bold sm:text-3xl">{ar ? 'كل محاولة تصنع فرقًا.' : 'Every attempt makes a difference.'}</h2>
             <p className="mt-2 text-sm text-slate-200">{isInterview ? interview?.jobTitle : presentationTopic || practice.running}</p>
             <p className="mt-4 border-t border-white/20 pt-3 text-sm text-slate-200">{ar ? 'ملاحظات مبنية على النص وعينات الكاميرا المتاحة، وليست تقييمًا مهنيًا نهائيًا.' : 'Feedback is based on available transcript and camera samples, not a definitive professional assessment.'}</p>
+            {isInterview && (
+              <Button
+                ref={cvReviewTrigger}
+                type="button"
+                className="mt-4 min-h-10 gap-2 bg-white px-3 text-[#142B49] hover:bg-[#F0F4FA]"
+                onClick={() => setReviewingCv(true)}
+              >
+                <FileText aria-hidden="true" className="size-4" />
+                {ar ? 'تحليل السيرة الذاتية (ATS)' : 'Review your CV (ATS)'}
+              </Button>
+            )}
           </div>
           <div className="grid grid-cols-3 gap-2 sm:gap-4">{stats.map((stat, i) => <div key={stat.label} className={`rounded-xl p-3 sm:p-5 ${colors[i]}`}><svg className="mb-3 h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{i === 0 ? <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></> : i === 1 ? <><rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3"/></> : <path d="M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4"/>}</svg><p className="text-3xl font-bold tabular-nums text-[#182D43] text-start" dir="ltr">{stat.value}</p><p className="mt-2 text-xs font-medium">{stat.label}</p></div>)}</div>
           {isInterview && aiFeedbackStatus === 'loading' && <div role="status" className="rounded-xl bg-white p-5 animate-pulse">{ar ? 'جاري تحليل إجاباتك بالذكاء الاصطناعي…' : 'AI is reviewing your answers…'}</div>}
@@ -979,5 +993,19 @@ export function PracticeSession({ practice, text, language, isInterview, accessT
         </div>
       )}
     </section>
-  )
+
+    {reviewingCv && (
+      <CvReview
+        language={language}
+        initialCv={cvText}
+        initialRole={interview?.jobTitle ?? ''}
+        initialJobDescription={interview?.jobDescription ?? ''}
+        accessToken={accessToken}
+        onBack={() => {
+          setReviewingCv(false)
+          requestAnimationFrame(() => cvReviewTrigger.current?.focus())
+        }}
+      />
+    )}
+  </>
 }
